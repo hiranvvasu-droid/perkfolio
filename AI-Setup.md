@@ -1,4 +1,4 @@
-# Perkfolio 0.3
+# Perkfolio 0.4
 
 Open the existing Perkfolio Xcode project and run it on your iPhone. Choose **Best Card**, then allow location while using the app. Perkfolio looks for a likely restaurant while that tab is active. Nearby choices appear if the location is ambiguous.
 
@@ -14,3 +14,9 @@ Open the existing Perkfolio Xcode project and run it on your iPhone. Choose **Be
 Put the project folder in a Git repository you control, with `render.yaml` at the repository root. Connect that repository through **New → Blueprint** in Render and set `OPENAI_API_KEY` to a fresh key there. Render generates `PERKFOLIO_PAIRING_CODE`; get it from the service’s Environment settings. Enter the Render HTTPS service URL and pairing code in **Ask AI → Connection**. Render’s free service may take a while to wake up on the first request.
 
 OpenAI receives the question, recent chat messages, selected card products, custom rewards rates, and point values. Custom benefit notes stay in the wallet on your iPhone. Restart an older local chat server or redeploy an older Render service after updating. Perkfolio does not attach GPS location to chat messages. The server has no conversation database and requests `store: false` from OpenAI. Local HTTP is for Debug builds on a trusted network. Use HTTPS for remote connections.
+
+## Find and refresh card benefits
+
+In **Wallet → +**, enter a U.S. card name and tap **Find official benefits**. The server searches approved issuer sites through OpenAI web search. A sourced match is saved in **Your cards**. Ambiguous names prompt you to choose a product. Open any card with an issuer listing and tap **Refresh from issuer** to check current public terms. Older saved terms remain visible if a refresh fails.
+
+The lookup sends the product name to OpenAI. It covers public benefits, which can differ from your account terms. Personalized offers, credit usage, and account-specific eligibility require a separate import or issuer connection.

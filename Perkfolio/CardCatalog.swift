@@ -31,21 +31,38 @@ enum RewardKind: String, Codable, CaseIterable, Identifiable {
 }
 
 struct CardProduct: Codable, Identifiable, Hashable {
-    let id: String
+    var id: String
     let issuer: String
     let name: String
-    let shortName: String
+    var shortName: String
     let program: String
     let annualFee: Int?
-    let defaultPointValue: Double
+    var defaultPointValue: Double
     let source: URL?
     let verified: String?
     let rates: [String: Double]
     var rewardKind: RewardKind? = nil
     let benefits: [Benefit]
+    var rateSources: [String: URL]? = nil
+    var rateTerms: [String: String]? = nil
 
     var isCustom: Bool { id.hasPrefix("custom-") }
     var isCashBack: Bool { rewardKind == .cashBack }
+
+    func isSameProduct(as other: Self) -> Bool {
+        let issuerWords = identityWords(issuer)
+        let otherIssuerWords = identityWords(other.issuer)
+        guard issuerWords == otherIssuerWords else { return false }
+        return identityWords(name).filter { !issuerWords.contains($0) }
+            == identityWords(other.name).filter { !otherIssuerWords.contains($0) }
+    }
+
+    private func identityWords(_ raw: String) -> [String] {
+        raw.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: .current)
+            .replacingOccurrences(of: "amex", with: "american express")
+            .components(separatedBy: CharacterSet.alphanumerics.inverted)
+            .filter { !$0.isEmpty && !["credit", "card", "rewards", "bank", "national", "the"].contains($0) }
+    }
 
     var annualFeeLabel: String {
         guard let annualFee else { return "Annual fee not entered" }
@@ -61,6 +78,7 @@ struct CardProduct: Codable, Identifiable, Hashable {
     struct Benefit: Codable, Hashable, Identifiable {
         let title: String
         let detail: String
+        var source: URL? = nil
         var id: String { title }
     }
 }
@@ -79,8 +97,12 @@ struct CardCatalog {
         Self(cards: try JSONDecoder().decode([CardProduct].self, from: data))
     }
 
-    func including(_ customCards: [CustomCard]) -> Self {
-        Self(cards: cards + customCards.map(\.product))
+    func including(_ customCards: [CustomCard], issuerCards: [CardProduct] = []) -> Self {
+        let refreshed = Dictionary(issuerCards.map { ($0.id, $0) }, uniquingKeysWith: { _, latest in latest })
+        let bundled = Set(cards.map(\.id))
+        return Self(cards: cards.map { refreshed[$0.id] ?? $0 }
+                    + issuerCards.filter { !bundled.contains($0.id) }
+                    + customCards.map(\.product))
     }
 
     func rank(wallet: Set<String>, category: SpendCategory, pointValues: [String: Double]) -> [RewardEstimate] {
@@ -124,8 +146,9 @@ struct Wallet: Codable {
     var cardIDs: Set<String> = []
     var pointValues: [String: Double] = [:]
     var customCards: [CustomCard] = []
+    var issuerCards: [CardProduct] = []
 
-    private enum CodingKeys: String, CodingKey { case cardIDs, pointValues, customCards }
+    private enum CodingKeys: String, CodingKey { case cardIDs, pointValues, customCards, issuerCards }
 
     init() {}
 
@@ -134,6 +157,7 @@ struct Wallet: Codable {
         cardIDs = try values.decodeIfPresent(Set<String>.self, forKey: .cardIDs) ?? []
         pointValues = try values.decodeIfPresent([String: Double].self, forKey: .pointValues) ?? [:]
         customCards = try values.decodeIfPresent([CustomCard].self, forKey: .customCards) ?? []
+        issuerCards = try values.decodeIfPresent([CardProduct].self, forKey: .issuerCards) ?? []
     }
 
     init(stored data: Data) {

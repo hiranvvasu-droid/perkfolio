@@ -25,12 +25,13 @@ enum Theme {
 struct WalletTabs: View {
     let catalog: CardCatalog
     @AppStorage("perkfolio.wallet.v1") private var savedWallet = Data()
+    @AppStorage("perkfolio.chat.server") private var server = ""
     @Environment(\.scenePhase) private var scenePhase
     @State private var selection = 0
     @State private var addingCards = false
 
     private var wallet: Wallet { Wallet(stored: savedWallet) }
-    private var walletCatalog: CardCatalog { catalog.including(wallet.customCards) }
+    private var walletCatalog: CardCatalog { catalog.including(wallet.customCards, issuerCards: wallet.issuerCards) }
     private var ownedCards: [CardProduct] { walletCatalog.cards.filter { wallet.cardIDs.contains($0.id) } }
 
     var body: some View {
@@ -63,7 +64,8 @@ struct WalletTabs: View {
         }
         .sheet(isPresented: $addingCards) {
             NavigationStack {
-                CardPicker(cards: walletCatalog.cards, selected: wallet.cardIDs, add: add, addCustom: saveCustom)
+                CardPicker(cards: walletCatalog.cards, selected: wallet.cardIDs, add: add, addCustom: saveCustom,
+                           addIssuerCard: addIssuerCard)
             }
         }
     }
@@ -80,7 +82,7 @@ struct WalletTabs: View {
                                 NavigationLink {
                                     CardDetails(card: card, isOwned: true, removeAndClose: true,
                                                 custom: wallet.customCards.first { $0.id == card.id },
-                                                editCustom: saveCustom) { remove(card) }
+                                                editCustom: saveCustom, saveRefresh: saveIssuerCard) { remove(card) }
                                         .id(card.id)
                                 } label: {
                                     cardTile(card)
@@ -93,9 +95,10 @@ struct WalletTabs: View {
 
                 VStack(alignment: .leading, spacing: 10) {
                     Text("Explore the catalog").font(.title2.bold())
-                    ForEach(catalog.cards) { card in
+                    ForEach(walletCatalog.cards.filter { !$0.isCustom }) { card in
                         NavigationLink {
-                            CardDetails(card: card, isOwned: wallet.cardIDs.contains(card.id)) {
+                            CardDetails(card: card, isOwned: wallet.cardIDs.contains(card.id),
+                                        saveRefresh: saveIssuerCard) {
                                 if wallet.cardIDs.contains(card.id) { remove(card) } else { add(card) }
                             }
                         } label: {
@@ -162,8 +165,46 @@ struct WalletTabs: View {
 
     private func add(_ card: CardProduct) {
         var updated = wallet
+        let added = updated.cardIDs.insert(card.id).inserted
+        persist(updated)
+        guard added, card.source != nil, ChatConnection.isConfigured(server) else { return }
+        let address = server
+        Task {
+            let result = try? await ChatConnection.lookup(address: address, name: "\(card.issuer) \(card.name)")
+            guard var latest = result?.card, result?.status == "match", card.isSameProduct(as: latest),
+                  wallet.cardIDs.contains(card.id) else { return }
+            latest.id = card.id
+            latest.shortName = card.shortName
+            latest.defaultPointValue = card.defaultPointValue
+            saveIssuerCard(latest)
+        }
+    }
+
+    private func addIssuerCard(_ result: CardProduct) {
+        var card = result
+        if let known = walletCatalog.cards.first(where: { !$0.isCustom && $0.isSameProduct(as: result) }) {
+            card.id = known.id
+            card.shortName = known.shortName
+            card.defaultPointValue = known.defaultPointValue
+        }
+        var updated = wallet
+        storeIssuerCard(card, in: &updated)
         updated.cardIDs.insert(card.id)
         persist(updated)
+    }
+
+    private func saveIssuerCard(_ card: CardProduct) {
+        var updated = wallet
+        storeIssuerCard(card, in: &updated)
+        persist(updated)
+    }
+
+    private func storeIssuerCard(_ card: CardProduct, in wallet: inout Wallet) {
+        if let index = wallet.issuerCards.firstIndex(where: { $0.id == card.id }) {
+            wallet.issuerCards[index] = card
+        } else {
+            wallet.issuerCards.append(card)
+        }
     }
 
     private func saveCustom(_ card: CustomCard) {
@@ -201,8 +242,17 @@ struct CardPicker: View {
     let selected: Set<String>
     let add: (CardProduct) -> Void
     let addCustom: (CustomCard) -> Void
+    let addIssuerCard: (CardProduct) -> Void
     @State private var query = ""
+    @State private var lookupTask: Task<Void, Never>?
+    @State private var lastMessage: String?
+    @State private var suggestions: [String] = []
+    @State private var showConnection = false
+    @AppStorage("perkfolio.chat.server") private var server = ""
     @Environment(\.dismiss) private var dismiss
+
+    private var queryName: String { query.trimmingCharacters(in: .whitespacesAndNewlines) }
+    private var canSearch: Bool { (2...120).contains(queryName.count) }
 
     private var matches: [CardProduct] {
         let term = query.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -216,6 +266,22 @@ struct CardPicker: View {
 
     var body: some View {
         List {
+            if canSearch {
+                Section {
+                    Button("Find official benefits", systemImage: "magnifyingglass") { findCard(queryName) }
+                        .disabled(lookupTask != nil)
+                    if lookupTask != nil { ProgressView("Checking issuer sites…") }
+                    if let lastMessage {
+                        Text(lastMessage).font(.footnote).foregroundStyle(.secondary)
+                    }
+                    ForEach(suggestions, id: \.self) { suggestion in
+                        Button(suggestion) { findCard(suggestion) }
+                        .disabled(lookupTask != nil)
+                    }
+                } footer: {
+                    Text("Look up a U.S. credit card by product name, such as Freedom Flex or Venture X.")
+                }
+            }
             NavigationLink {
                 CustomCardEditor(suggestedName: matches.isEmpty ? query : "", save: addCustom)
             } label: {
@@ -223,7 +289,7 @@ struct CardPicker: View {
                     .font(.headline)
             }
             if matches.isEmpty {
-                Text("No catalog matches. Add your card by entering its issuer and product name.")
+                Text("No saved catalog match. Search official issuer sites or add the card manually.")
                     .font(.subheadline).foregroundStyle(.secondary)
             }
             ForEach(matches) { card in
@@ -245,10 +311,61 @@ struct CardPicker: View {
                 .accessibilityHint(selected.contains(card.id) ? "Already in your wallet" : "Adds this card to your wallet")
             }
         }
-        .searchable(text: $query, prompt: "Search card or issuer")
+        .searchable(text: $query, prompt: "Enter a card name")
+        .onSubmit(of: .search) {
+            let exact = matches.filter { card in
+                [card.name, card.shortName, "\(card.issuer) \(card.name)", "\(card.issuer) \(card.shortName)"]
+                    .contains { $0.localizedCaseInsensitiveCompare(queryName) == .orderedSame }
+            }
+            if exact.count == 1, let match = exact.first, !selected.contains(match.id) {
+                add(match)
+                dismiss()
+            } else if canSearch {
+                findCard(queryName)
+            }
+        }
+        .onChange(of: query) { _, _ in
+            lookupTask?.cancel()
+            lookupTask = nil
+            suggestions = []
+            lastMessage = nil
+        }
+        .onDisappear { lookupTask?.cancel() }
+        .sheet(isPresented: $showConnection) {
+            NavigationStack { ChatSetupView(server: $server) }
+        }
         .navigationTitle("Add cards")
         .toolbar {
             ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
+        }
+    }
+
+    private func findCard(_ name: String) {
+        guard lookupTask == nil else { return }
+        guard ChatConnection.isConfigured(server) else {
+            showConnection = true
+            return
+        }
+        lastMessage = nil
+        suggestions = []
+        lookupTask = Task {
+            do {
+                let result = try await ChatConnection.lookup(address: server, name: name)
+                guard !Task.isCancelled else { return }
+                if let card = result.card, result.status == "match" {
+                    addIssuerCard(card)
+                    dismiss()
+                } else {
+                    suggestions = result.choices
+                    lastMessage = result.status == "ambiguous"
+                        ? "More than one product matches. Choose a specific card."
+                        : "No exact issuer listing found. Try the full card name or add it manually."
+                }
+            } catch {
+                guard !Task.isCancelled else { return }
+                lastMessage = error.localizedDescription
+            }
+            lookupTask = nil
         }
     }
 }
@@ -259,13 +376,19 @@ struct CardDetails: View {
     var removeAndClose = false
     var custom: CustomCard? = nil
     var editCustom: ((CustomCard) -> Void)? = nil
+    var saveRefresh: ((CardProduct) -> Void)? = nil
     let toggleWallet: () -> Void
     @State private var showRemove = false
     @State private var showEdit = false
     @State private var edited: CustomCard?
+    @State private var refreshed: CardProduct?
+    @State private var refreshing = false
+    @State private var refreshMessage: String?
+    @State private var showConnection = false
+    @AppStorage("perkfolio.chat.server") private var server = ""
     @Environment(\.dismiss) private var dismiss
 
-    private var currentCard: CardProduct { edited?.product ?? card }
+    private var currentCard: CardProduct { edited?.product ?? refreshed ?? card }
 
     var body: some View {
         ScrollView {
@@ -283,6 +406,11 @@ struct CardDetails: View {
                         VStack(alignment: .leading, spacing: 5) {
                             Text(benefit.title).font(.headline)
                             Text(benefit.detail).font(.subheadline).foregroundStyle(.secondary)
+                            if let source = benefit.source {
+                                Link(destination: source) {
+                                    Label("Issuer source", systemImage: "arrow.up.right")
+                                }.font(.footnote.weight(.semibold))
+                            }
                         }
                         .padding(14)
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -295,6 +423,30 @@ struct CardDetails: View {
                         if let verified = currentCard.verified {
                             Text("Public U.S. product terms checked \(verified). Your account terms may differ.")
                                 .font(.caption).foregroundStyle(.secondary)
+                        }
+                        if saveRefresh != nil {
+                            Button("Refresh from issuer", systemImage: "arrow.clockwise", action: refresh)
+                                .disabled(refreshing)
+                            if refreshing { ProgressView("Checking current terms…") }
+                            if let refreshMessage {
+                                Text(refreshMessage).font(.footnote).foregroundStyle(.secondary)
+                            }
+                        }
+                        if let sources = currentCard.rateSources, !sources.isEmpty {
+                            ForEach(SpendCategory.allCases) { category in
+                                if let url = sources[category.rawValue],
+                                   let rate = currentCard.rates[category.rawValue] {
+                                    VStack(alignment: .leading, spacing: 4) {
+                                        LabeledContent(category.title, value: rate.formatted(.number)
+                                                       + (currentCard.isCashBack ? "%" : "×"))
+                                            .font(.subheadline)
+                                        if let terms = currentCard.rateTerms?[category.rawValue], !terms.isEmpty {
+                                            Text(terms).font(.caption).foregroundStyle(.secondary)
+                                        }
+                                        Link("Issuer rate terms", destination: url).font(.footnote)
+                                    }
+                                }
+                            }
                         }
                     } else {
                         if currentCard.benefits.isEmpty {
@@ -334,6 +486,9 @@ struct CardDetails: View {
             .frame(maxWidth: .infinity)
         }
         .background(Theme.page.opacity(0.55))
+        .sheet(isPresented: $showConnection) {
+            NavigationStack { ChatSetupView(server: $server) }
+        }
         .sheet(isPresented: $showEdit) {
             if let editable = edited ?? custom {
                 NavigationStack {
@@ -342,6 +497,34 @@ struct CardDetails: View {
                         editCustom?(updated)
                     }
                 }
+            }
+        }
+    }
+
+    private func refresh() {
+        guard !refreshing else { return }
+        guard ChatConnection.isConfigured(server) else {
+            showConnection = true
+            return
+        }
+        let previous = currentCard
+        refreshing = true
+        refreshMessage = nil
+        Task {
+            defer { refreshing = false }
+            do {
+                let result = try await ChatConnection.lookup(address: server, name: "\(previous.issuer) \(previous.name)")
+                guard var latest = result.card, result.status == "match", previous.isSameProduct(as: latest) else {
+                    refreshMessage = "No exact match for this product. The last checked terms are still shown."
+                    return
+                }
+                latest.id = previous.id
+                latest.shortName = previous.shortName
+                latest.defaultPointValue = previous.defaultPointValue
+                refreshed = latest
+                saveRefresh?(latest)
+            } catch {
+                refreshMessage = error.localizedDescription
             }
         }
     }

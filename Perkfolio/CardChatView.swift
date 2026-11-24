@@ -15,6 +15,7 @@ private struct ChatRequest: Encodable {
     let cardIDs: [String]
     let pointValues: [String: Double]
     let customCards: [ChatCard]
+    let issuerCards: [CardProduct]
 }
 
 private struct ChatCard: Encodable {
@@ -50,23 +51,24 @@ private enum ChatError: LocalizedError {
     }
 }
 
-private enum ChatConnection {
-    static func endpoint(_ address: String) -> URL? {
+enum ChatConnection {
+    static func endpoint(_ address: String, route: [String] = ["chat"]) -> URL? {
         guard let parts = URLComponents(string: address.trimmingCharacters(in: .whitespacesAndNewlines)),
               let host = parts.host, !host.isEmpty, parts.user == nil, parts.password == nil,
               parts.query == nil, parts.fragment == nil, let url = parts.url else { return nil }
-        if parts.scheme == "https" { return url.appendingPathComponent("chat") }
+        if parts.scheme == "https" { return route.reduce(url) { $0.appendingPathComponent($1) } }
         #if DEBUG
         if parts.scheme == "http", host.lowercased().hasSuffix(".local") || host == "localhost" {
-            return url.appendingPathComponent("chat")
+            return route.reduce(url) { $0.appendingPathComponent($1) }
         }
         #endif
         return nil
     }
 
-    static func ask(address: String, token: String, payload: ChatRequest) async throws -> String {
-        guard let endpoint = endpoint(address), !token.isEmpty else { throw ChatError.setup }
-        var request = URLRequest(url: endpoint, timeoutInterval: 60)
+    private static func request<Payload: Encodable>(address: String, route: [String], token: String,
+                                                      payload: Payload, timeout: TimeInterval) async throws -> (Data, Int) {
+        guard let endpoint = endpoint(address, route: route), !token.isEmpty else { throw ChatError.setup }
+        var request = URLRequest(url: endpoint, timeoutInterval: timeout)
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
@@ -76,12 +78,42 @@ private enum ChatConnection {
         do { (data, response) = try await URLSession.shared.data(for: request) }
         catch { throw ChatError.connection }
         guard let status = (response as? HTTPURLResponse)?.statusCode else { throw ChatError.connection }
+        return (data, status)
+    }
+
+    fileprivate static func ask(address: String, token: String, payload: ChatRequest) async throws -> String {
+        let (data, status) = try await request(address: address, route: ["chat"], token: token,
+                                               payload: payload, timeout: 60)
         let body = try? JSONDecoder().decode(ChatReply.self, from: data)
         guard status == 200, let reply = body?.reply, !reply.isEmpty else {
             throw ChatError.server(body?.error ?? "The chat server couldn’t answer. Try again.")
         }
         return reply
     }
+
+    struct CardLookupReply: Decodable {
+        let status: String
+        let choices: [String]
+        let card: CardProduct?
+    }
+
+    static func lookup(address: String, name: String) async throws -> CardLookupReply {
+        let (data, status) = try await request(address: address, route: ["cards", "lookup"], token: PairingCode.load(),
+                                               payload: ["name": name], timeout: 95)
+        if status == 404 {
+            throw ChatError.server("Update or restart the Perkfolio server to enable issuer lookup.")
+        }
+        guard status == 200, let body = try? JSONDecoder().decode(CardLookupReply.self, from: data) else {
+            let error = try? JSONDecoder().decode(ChatReply.self, from: data)
+            throw ChatError.server(error?.error ?? "Couldn’t finish checking the issuer. Try again.")
+        }
+        return body
+    }
+
+    static func isConfigured(_ address: String) -> Bool {
+        endpoint(address) != nil && !PairingCode.load().isEmpty
+    }
+
 }
 
 private enum PairingCode {
@@ -224,7 +256,8 @@ struct CardChatView: View {
         guard !pending, messages.last?.role == .user else { return }
         let payload = ChatRequest(messages: Array(messages.suffix(9)), cardIDs: wallet.cardIDs.sorted(),
                                   pointValues: wallet.pointValues.filter { wallet.cardIDs.contains($0.key) },
-                                  customCards: wallet.customCards.filter { wallet.cardIDs.contains($0.id) }.map(ChatCard.init))
+                                  customCards: wallet.customCards.filter { wallet.cardIDs.contains($0.id) }.map(ChatCard.init),
+                                  issuerCards: wallet.issuerCards.filter { wallet.cardIDs.contains($0.id) })
         let address = server
         let token = PairingCode.load()
         error = nil
@@ -241,7 +274,7 @@ struct CardChatView: View {
     }
 }
 
-private struct ChatSetupView: View {
+struct ChatSetupView: View {
     @Binding var server: String
     @State private var address = ""
     @State private var token = ""
