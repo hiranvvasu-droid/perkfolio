@@ -1,0 +1,181 @@
+[
+  {
+    "id": "sapphire", "issuer": "Chase", "name": "Sapphire Preferred", "shortName": "Sapphire Preferred", "program": "Ultimate Rewards", "annualFee": 95, "defaultPointValue": 1.25,
+    "source": "https://creditcards.chase.com/rewards-credit-cards/sapphire/preferred", "verified": "2026-11-24",
+    "rates": {"dining": 3, "diningAbroad": 3, "gas": 3, "directFlight": 2, "hilton": 2, "everyday": 1},
+    "benefits": [
+      {"title": "Dining rewards", "detail": "Earn 3× points on eligible dining, including qualifying takeout and delivery."},
+      {"title": "Travel rewards", "detail": "Earn 5× points on eligible Chase Travel purchases and 2× on other eligible travel."},
+      {"title": "Chase Travel hotel credit", "detail": "Up to $100 each account anniversary year for eligible hotel bookings through Chase Travel. Check your account for applicable terms."},
+      {"title": "DoorDash", "detail": "Activate eligible DashPass benefits through Chase. Promo eligibility and deadlines are governed by your account terms."},
+      {"title": "Travel protections", "detail": "Eligible purchases can qualify for trip cancellation or interruption coverage and rental car coverage. See the issuer’s Guide to Benefits."}
+    ]
+  },
+  {
+    "id": "business-platinum", "issuer": "American Express", "name": "Business Platinum", "shortName": "Business Platinum", "program": "Membership Rewards", "annualFee": 895, "defaultPointValue": 1.0,
+    "source": "https://www.americanexpress.com/us/credit-cards/business/business-credit-cards/american-express-business-platinum-credit-card-amex/", "verified": "2026-11-24",
+    "rates": {"everyday": 1},
+    "benefits": [
+      {"title": "Amex Travel rewards", "detail": "Earn 5× points on eligible flights and prepaid hotels booked through Amex Travel."},
+      {"title": "Key business purchases", "detail": "Earn 2× on eligible business categories or eligible individual purchases of $5,000 or more, subject to the annual cap."},
+      {"title": "Airline fee credit", "detail": "Up to $200 per calendar year for eligible incidental fees with one selected qualifying airline."},
+      {"title": "Wireless credit", "detail": "Up to $10 per month for eligible U.S. wireless service. Enrollment required. Check issuer terms for qualifying providers."},
+      {"title": "Dell Technologies credit", "detail": "Up to $150 per calendar year on eligible direct U.S. Dell purchases, plus an additional $1,000 after meeting the $5,000 qualifying spend threshold. Enrollment required."},
+      {"title": "Hotel credit", "detail": "Up to $300 twice a year for eligible prepaid Fine Hotels + Resorts or The Hotel Collection bookings through Amex Travel. Minimum stays may apply."},
+      {"title": "Airport lounge access", "detail": "Access participating lounges in the American Express Global Lounge Collection, subject to each network’s access rules."}
+    ]
+  },
+  {
+    "id": "hilton-aspire", "issuer": "American Express", "name": "Hilton Honors Aspire", "shortName": "Hilton Aspire", "program": "Hilton Honors", "annualFee": 550, "defaultPointValue": 0.5,
+    "source": "https://www.americanexpress.com/us/credit-cards/card/hilton-honors-aspire/", "verified": "2026-11-24",
+    "rates": {"dining": 7, "diningAbroad": 3, "directFlight": 7, "hilton": 14, "everyday": 3},
+    "benefits": [
+      {"title": "Hilton and dining rewards", "detail": "Earn 14× on eligible direct Hilton purchases, 7× at eligible U.S. restaurants, and 7× on eligible flights and select car rentals."},
+      {"title": "Hilton resort credit", "detail": "Up to $200 twice a year for eligible purchases made directly with participating Hilton resorts."},
+      {"title": "Flight credit", "detail": "Up to $50 per calendar quarter on eligible flights purchased directly from an airline or through Amex Travel."},
+      {"title": "CLEAR+ credit", "detail": "Up to $219 per calendar year for an eligible CLEAR+ membership charged to the card, subject to issuer terms."},
+      {"title": "Free Night Reward", "detail": "A reward in the first year and each year upon renewal. Additional rewards can be earned at qualifying spend thresholds."},
+      {"title": "Hilton Honors Diamond status", "detail": "Complimentary Diamond status with eligible Hilton Honors stays and program privileges."}
+    ]
+  },
+  {
+    "id": "southwest-priority", "issuer": "Chase", "name": "Southwest Rapid Rewards Priority", "shortName": "Southwest Priority", "program": "Rapid Rewards", "annualFee": 229, "defaultPointValue": 1.3,
+    "source": "https://creditcards.chase.com/southwest/priority-credit-card", "verified": "2026-11-24",
+    "rates": {"dining": 2, "diningAbroad": 2, "gas": 2, "southwest": 4, "everyday": 1},
+    "benefits": [
+      {"title": "Southwest and dining rewards", "detail": "Earn 4× on eligible direct Southwest purchases and 2× on eligible dining and gas station purchases."},
+      {"title": "Anniversary points", "detail": "7,500 Rapid Rewards points each account anniversary year."},
+      {"title": "Seat selection", "detail": "Complimentary Preferred or Standard seats at booking and available Extra Legroom upgrades starting 48 hours before departure, subject to reservation rules."},
+      {"title": "First checked bag", "detail": "First checked bag benefit for eligible cardmembers and up to eight additional passengers on the same reservation."},
+      {"title": "Boarding benefit", "detail": "Eligible cardmembers and companions on the same reservation board no later than Group 5 under current published terms."},
+      {"title": "Inflight purchases", "detail": "25% back on eligible Southwest inflight purchases."}
+    ]
+  },
+  {
+    "id": "amex-gold",
+    "issuer": "American Express",
+    "name": "Gold Card",
+    "shortName": "Amex Gold",
+    "program": "Membership Rewards",
+    "annualFee": 325,
+    "defaultPointValue": 1.0,
+    "source": "https://www.americanexpress.com/us/credit-cards/card/gold-card/",
+    "verified": "2026-11-24",
+    "rates": {
+      "dining": 4,
+      "diningAbroad": 4,
+      "directFlight": 3,
+      "everyday": 1
+    },
+    "benefits": [
+      {
+        "title": "Restaurant rewards",
+        "detail": "4× points at eligible restaurants worldwide on up to $50,000 per calendar year, then 1×."
+      },
+      {
+        "title": "Supermarket rewards",
+        "detail": "4× points at eligible U.S. supermarkets on up to $25,000 per calendar year, then 1×."
+      },
+      {
+        "title": "Flight rewards",
+        "detail": "3× points on eligible flights booked directly with airlines or through Amex Travel."
+      },
+      {
+        "title": "Dining and partner credits",
+        "detail": "Eligible dining, Uber Cash, Resy and Dunkin’ benefits have separate terms, enrollment requirements and spending windows."
+      }
+    ]
+  },
+  {
+    "id": "freedom-unlimited",
+    "issuer": "Chase",
+    "name": "Freedom Unlimited",
+    "shortName": "Freedom Unlimited",
+    "program": "Cash back",
+    "annualFee": 0,
+    "defaultPointValue": 1.0,
+    "source": "https://creditcards.chase.com/cash-back-credit-cards/freedom/unlimited",
+    "verified": "2026-11-24",
+    "rewardKind": "cashBack",
+    "rates": {
+      "dining": 3,
+      "diningAbroad": 3,
+      "everyday": 1.5
+    },
+    "benefits": [
+      {
+        "title": "Dining and drugstores",
+        "detail": "3% cash back on eligible dining and drugstore purchases."
+      },
+      {
+        "title": "Chase Travel",
+        "detail": "5% cash back on eligible purchases through Chase Travel."
+      },
+      {
+        "title": "Base rate",
+        "detail": "1.5% cash back on other eligible purchases."
+      }
+    ]
+  },
+  {
+    "id": "citi-double-cash",
+    "issuer": "Citi",
+    "name": "Double Cash",
+    "shortName": "Citi Double Cash",
+    "program": "Cash back",
+    "annualFee": 0,
+    "defaultPointValue": 1.0,
+    "source": "https://www.citi.com/credit-cards/citi-double-cash-credit-card",
+    "verified": "2026-11-24",
+    "rewardKind": "cashBack",
+    "rates": {
+      "everyday": 2
+    },
+    "benefits": [
+      {
+        "title": "Base rate",
+        "detail": "Up to 2% cash back on eligible purchases: 1% when you buy and 1% as you pay."
+      },
+      {
+        "title": "Citi Travel",
+        "detail": "5% total cash back on eligible hotels, car rentals and attractions booked through Citi Travel."
+      },
+      {
+        "title": "Foreign purchases",
+        "detail": "A 3% foreign purchase fee can outweigh the cash back abroad."
+      }
+    ]
+  },
+  {
+    "id": "venture-x",
+    "issuer": "Capital One",
+    "name": "Venture X Rewards",
+    "shortName": "Venture X",
+    "program": "Capital One Miles",
+    "annualFee": 395,
+    "defaultPointValue": 1.0,
+    "source": "https://www.capitalone.com/credit-cards/venture-x/",
+    "verified": "2026-11-24",
+    "rates": {
+      "everyday": 2
+    },
+    "benefits": [
+      {
+        "title": "Base rate",
+        "detail": "2× miles on eligible everyday purchases."
+      },
+      {
+        "title": "Capital One Travel",
+        "detail": "10× miles on eligible hotels and rental cars and 5× on eligible flights and vacation rentals booked through Capital One Travel."
+      },
+      {
+        "title": "Annual travel credit",
+        "detail": "$300 for eligible bookings through Capital One Travel each account year."
+      },
+      {
+        "title": "Anniversary bonus",
+        "detail": "10,000 bonus miles each year starting on the first account anniversary."
+      }
+    ]
+  }
+]

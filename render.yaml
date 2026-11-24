@@ -1,0 +1,15 @@
+services:
+  - type: web
+    name: perkfolio-chat
+    runtime: python
+    plan: free
+    buildCommand: python -m compileall -q server
+    startCommand: python server/chat_server.py
+    healthCheckPath: /health
+    envVars:
+      - key: OPENAI_API_KEY
+        sync: false
+      - key: PERKFOLIO_PAIRING_CODE
+        generateValue: true
+      - key: OPENAI_MODEL
+        value: gpt-5.4-mini

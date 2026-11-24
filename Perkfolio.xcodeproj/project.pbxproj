@@ -1,0 +1,247 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 56;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		A00000000000000000000001 /* PerkfolioApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = B00000000000000000000001 /* PerkfolioApp.swift */; };
+		A00000000000000000000002 /* CardCatalog.swift in Sources */ = {isa = PBXBuildFile; fileRef = B00000000000000000000002 /* CardCatalog.swift */; };
+		A00000000000000000000003 /* RewardsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B00000000000000000000003 /* RewardsView.swift */; };
+		A00000000000000000000004 /* NearbyRestaurants.swift in Sources */ = {isa = PBXBuildFile; fileRef = B00000000000000000000004 /* NearbyRestaurants.swift */; };
+		A00000000000000000000005 /* CardCatalog.json in Resources */ = {isa = PBXBuildFile; fileRef = B00000000000000000000005 /* CardCatalog.json */; };
+		A00000000000000000000007 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = B00000000000000000000007 /* Assets.xcassets */; };
+		A00000000000000000000008 /* CardChatView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B00000000000000000000008 /* CardChatView.swift */; };
+		A0000000000000000000000A /* CustomCardEditor.swift in Sources */ = {isa = PBXBuildFile; fileRef = B0000000000000000000000A /* CustomCardEditor.swift */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXFileReference section */
+		B00000000000000000000001 /* PerkfolioApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PerkfolioApp.swift; sourceTree = "<group>"; };
+		B00000000000000000000002 /* CardCatalog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CardCatalog.swift; sourceTree = "<group>"; };
+		B00000000000000000000003 /* RewardsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RewardsView.swift; sourceTree = "<group>"; };
+		B00000000000000000000004 /* NearbyRestaurants.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NearbyRestaurants.swift; sourceTree = "<group>"; };
+		B00000000000000000000005 /* CardCatalog.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = CardCatalog.json; sourceTree = "<group>"; };
+		B00000000000000000000006 /* Perkfolio.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Perkfolio.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		B00000000000000000000007 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		B00000000000000000000008 /* CardChatView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CardChatView.swift; sourceTree = "<group>"; };
+		B00000000000000000000009 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		B0000000000000000000000A /* CustomCardEditor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CustomCardEditor.swift; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		D00000000000000000000002 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		C00000000000000000000001 = {
+			isa = PBXGroup;
+			children = (
+				C00000000000000000000002 /* Perkfolio */,
+				C00000000000000000000003 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		C00000000000000000000002 /* Perkfolio */ = {
+			isa = PBXGroup;
+			children = (
+				B00000000000000000000001 /* PerkfolioApp.swift */,
+				B00000000000000000000002 /* CardCatalog.swift */,
+				B00000000000000000000003 /* RewardsView.swift */,
+				B00000000000000000000004 /* NearbyRestaurants.swift */,
+				B00000000000000000000008 /* CardChatView.swift */,
+				B0000000000000000000000A /* CustomCardEditor.swift */,
+				B00000000000000000000009 /* Info.plist */,
+				B00000000000000000000005 /* CardCatalog.json */,
+				B00000000000000000000007 /* Assets.xcassets */,
+			);
+			path = Perkfolio;
+			sourceTree = "<group>";
+		};
+		C00000000000000000000003 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				B00000000000000000000006 /* Perkfolio.app */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		E00000000000000000000001 /* Perkfolio */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = F00000000000000000000002 /* Build configuration list for PBXNativeTarget "Perkfolio" */;
+			buildPhases = (
+				D00000000000000000000001 /* Sources */,
+				D00000000000000000000002 /* Frameworks */,
+				D00000000000000000000003 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = Perkfolio;
+			productName = Perkfolio;
+			productReference = B00000000000000000000006 /* Perkfolio.app */;
+			productType = "com.apple.product-type.application";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		E00000000000000000000002 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				LastSwiftUpdateCheck = 1600;
+				LastUpgradeCheck = 1600;
+				TargetAttributes = {
+					E00000000000000000000001 = {
+						CreatedOnToolsVersion = 16.0;
+					};
+				};
+			};
+			buildConfigurationList = F00000000000000000000001 /* Build configuration list for PBXProject "Perkfolio" */;
+			compatibilityVersion = "Xcode 14.0";
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				en,
+				Base,
+			);
+			mainGroup = C00000000000000000000001;
+			productRefGroup = C00000000000000000000003 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				E00000000000000000000001 /* Perkfolio */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		D00000000000000000000003 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				A00000000000000000000005 /* CardCatalog.json in Resources */,
+				A00000000000000000000007 /* Assets.xcassets in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		D00000000000000000000001 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				A00000000000000000000001 /* PerkfolioApp.swift in Sources */,
+				A00000000000000000000002 /* CardCatalog.swift in Sources */,
+				A00000000000000000000003 /* RewardsView.swift in Sources */,
+				A00000000000000000000004 /* NearbyRestaurants.swift in Sources */,
+				A00000000000000000000008 /* CardChatView.swift in Sources */,
+				A0000000000000000000000A /* CustomCardEditor.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin XCBuildConfiguration section */
+		F00000000000000000000003 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CLANG_ENABLE_MODULES = YES;
+				ENABLE_TESTABILITY = YES;
+				SDKROOT = iphoneos;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+			};
+			name = Debug;
+		};
+		F00000000000000000000004 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CLANG_ENABLE_MODULES = YES;
+				SDKROOT = iphoneos;
+				SWIFT_COMPILATION_MODE = wholemodule;
+			};
+			name = Release;
+		};
+		F00000000000000000000005 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 3;
+
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = Perkfolio/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = Perkfolio;
+				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "Perkfolio uses your location in Best Card to identify nearby restaurants and suggest a card for dining.";
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				MARKETING_VERSION = 0.3.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.perkfolio.walletprototype;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Debug;
+		};
+		F00000000000000000000006 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 3;
+
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = Perkfolio/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = Perkfolio;
+				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "Perkfolio uses your location in Best Card to identify nearby restaurants and suggest a card for dining.";
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				MARKETING_VERSION = 0.3.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.perkfolio.walletprototype;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		F00000000000000000000001 /* Build configuration list for PBXProject "Perkfolio" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				F00000000000000000000003 /* Debug */,
+				F00000000000000000000004 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		F00000000000000000000002 /* Build configuration list for PBXNativeTarget "Perkfolio" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				F00000000000000000000005 /* Debug */,
+				F00000000000000000000006 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
+	};
+	rootObject = E00000000000000000000002 /* Project object */;
+}
