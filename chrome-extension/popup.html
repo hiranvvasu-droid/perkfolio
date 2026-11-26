@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Perkfolio Offers</title>
+  <link rel="stylesheet" href="popup.css">
+  <script type="module" src="popup.js"></script>
+</head>
+<body>
+  <header><h1>Perkfolio</h1><p>Import your Amex Offers</p></header>
+  <main>
+    <ol>
+      <li>Sign in to Amex and open <strong>Offers → View All</strong> for one card.</li>
+      <li>Scan the page. Repeat on <strong>Added to Card</strong> if you want those offers too.</li>
+      <li>In Perkfolio on iPhone, open <strong>Offers → Import from Chrome</strong> and copy its code.</li>
+    </ol>
+    <button id="scan">Scan this Amex page</button>
+    <p id="status" role="status" aria-live="polite"></p>
+    <section id="preview" hidden>
+      <details><summary id="summary">Offer preview</summary><ul id="offers"></ul></details>
+      <label for="code">Perkfolio pairing code</label>
+      <input id="code" type="password" placeholder="Paste code from your iPhone" autocomplete="off" spellcheck="false">
+      <button id="send">Send to iPhone</button>
+      <button id="save" class="secondary">Save offer file</button>
+    </section>
+  </main>
+</body>
+</html>

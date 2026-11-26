@@ -1,14 +1,21 @@
 import SwiftUI
+#if os(iOS)
+import UIKit
+#endif
 
 @main
 struct PerkfolioApp: App {
     private let catalog = try? CardCatalog.load()
+    @AppStorage("perkfolio.appearance") private var appearance = AppAppearance.system
+
+    init() { ChatConnection.prepareHostedConnection() }
 
     var body: some Scene {
         WindowGroup {
             if let catalog {
-                WalletTabs(catalog: catalog)
+                WalletTabs(catalog: catalog, appearance: $appearance)
                     .tint(Theme.accent)
+                    .preferredColorScheme(appearance.colorScheme)
             } else {
                 ContentUnavailableView("Card catalog unavailable", systemImage: "exclamationmark.triangle")
             }
@@ -16,151 +23,376 @@ struct PerkfolioApp: App {
     }
 }
 
+enum AppAppearance: String, CaseIterable, Identifiable {
+    case system, light, dark
+    var id: Self { self }
+    var label: String { rawValue.capitalized }
+
+    var colorScheme: ColorScheme? {
+        switch self {
+        case .system: nil
+        case .light: .light
+        case .dark: .dark
+        }
+    }
+}
+
 enum Theme {
-    static let accent = Color(red: 0.20, green: 0.32, blue: 0.73)
-    static let navy = Color(red: 0.07, green: 0.12, blue: 0.25)
-    static let page = Color.primary.opacity(0.05)
+    static let accent = adaptive(light: 0x464D9F, dark: 0xB0BCFF)
+    static let page = adaptive(light: 0xF7F6F2, dark: 0x15161F)
+    static let surface = adaptive(light: 0xFFFEFC, dark: 0x21232F)
+    static let accentSurface = adaptive(light: 0xECEEFA, dark: 0x303552)
+    static let border = adaptive(light: 0xE7E4DC, dark: 0x373A49)
+    static let navy = Color(red: 0.15, green: 0.18, blue: 0.35)
+    static let hero = Color(red: 0.27, green: 0.30, blue: 0.58)
+    static let pagePadding: CGFloat = 22
+    static let sectionGap: CGFloat = 24
+
+    private static func adaptive(light: UInt32, dark: UInt32) -> Color {
+        #if os(iOS)
+        Color(uiColor: UIColor { traits in
+            let value = traits.userInterfaceStyle == .dark ? dark : light
+            return UIColor(red: Double((value >> 16) & 255) / 255, green: Double((value >> 8) & 255) / 255,
+                           blue: Double(value & 255) / 255, alpha: 1)
+        })
+        #else
+        Color(red: Double((light >> 16) & 255) / 255, green: Double((light >> 8) & 255) / 255,
+              blue: Double(light & 255) / 255)
+        #endif
+    }
+}
+
+extension View {
+    func perkList() -> some View {
+        self
+            .listStyle(.insetGrouped)
+            .listSectionSpacing(22)
+            .environment(\.defaultMinListRowHeight, 58)
+            .scrollContentBackground(.hidden)
+            .background(Theme.page)
+    }
+
+    func perkSurface(padding inset: CGFloat = 20, radius: CGFloat = 22) -> some View {
+        padding(inset)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Theme.surface, in: .rect(cornerRadius: radius))
+            .overlay {
+                RoundedRectangle(cornerRadius: radius).strokeBorder(Theme.border, lineWidth: 1)
+                    .allowsHitTesting(false)
+            }
+    }
 }
 
 struct WalletTabs: View {
     let catalog: CardCatalog
+    @Binding var appearance: AppAppearance
     @AppStorage("perkfolio.wallet.v1") private var savedWallet = Data()
-    @AppStorage("perkfolio.chat.server") private var server = ""
+    @AppStorage(ChatConnection.serverPreference) private var server = ChatConnection.hostedServer
     @Environment(\.scenePhase) private var scenePhase
+    @AppStorage("perkfolio.wallet.tools.v1") private var savedTools = Data()
+    @StateObject private var nearby = NearbyPlaces()
     @State private var selection = 0
-    @State private var addingCards = false
+    @State private var sheet: Sheet?
+    @State private var offerEditor: SavedOffer?
+    @State private var importedOffer: SavedOffer?
+    @State private var showImportCatalog = false
+    @State private var offerFilter = OfferFilter.all
+    @State private var category: SpendCategory?
+    @State private var place: NearbyPlace?
+    @State private var purchaseAmount = ""
+    @State private var chatMessages: [ChatMessage] = []
+    @State private var cardQuery = ""
+    @Environment(\.dynamicTypeSize) private var typeSize
+    #if DEBUG
+    @State private var appliedWalletOverride = false
+    #endif
+
+    private enum Sheet: Identifiable {
+        case add, bank(Bool), browserOffers, wizard, plan(CardProduct)
+        var id: String {
+            switch self {
+            case .add: "add"
+            case .bank(let offers): "bank-\(offers)"
+            case .browserOffers: "browser-offers"
+            case .wizard: "wizard"
+            case .plan(let card): "plan-\(card.id)"
+            }
+        }
+    }
 
     private var wallet: Wallet { Wallet(stored: savedWallet) }
     private var walletCatalog: CardCatalog { catalog.including(wallet.customCards, issuerCards: wallet.issuerCards) }
     private var ownedCards: [CardProduct] { walletCatalog.cards.filter { wallet.cardIDs.contains($0.id) } }
+    private var toolState: WalletTools { WalletTools.load(savedTools) }
+    private var walletTools: Binding<WalletTools> {
+        Binding(get: { toolState }, set: { if let data = try? JSONEncoder().encode($0) { savedTools = data } })
+    }
+    private var shouldLocate: Bool {
+        scenePhase == .active && (selection == 1 || toolState.autoPilot)
+    }
 
     var body: some View {
         TabView(selection: $selection) {
             NavigationStack {
-                walletScreen
-                    .navigationTitle("Perkfolio")
-                    .toolbar {
-                        ToolbarItem(placement: .primaryAction) {
-                            Button("Add card", systemImage: "plus") { addingCards = true }
-                        }
-                    }
+                WalletDashboard(catalog: walletCatalog, wallet: wallet, tools: walletTools,
+                                appearance: $appearance, nearby: nearby, route: route)
+                    .toolbar { searchButton }
             }
-            .tabItem { Label("Wallet", systemImage: "creditcard") }
+            .tabItem { Label("Overview", systemImage: "square.grid.2x2") }
             .tag(0)
 
             NavigationStack {
-                RewardsView(isActive: selection == 1 && scenePhase == .active, catalog: walletCatalog,
-                            wallet: wallet, addCard: { addingCards = true }, saveValues: saveValues)
-                    .navigationTitle("Best card")
+                RewardsView(catalog: walletCatalog, wallet: wallet, tools: walletTools, manualCategory: $category,
+                            chosenPlace: $place, amount: $purchaseAmount, nearby: nearby, addCard: { sheet = .add }, saveValues: saveValues)
+                    .toolbar { searchButton }
             }
-            .tabItem { Label("Best card", systemImage: "sparkle.magnifyingglass") }
+            .tabItem { Label("Best Card", systemImage: "sparkle.magnifyingglass") }
             .tag(1)
 
             NavigationStack {
-                CardChatView(wallet: wallet)
+                OffersView(cards: ownedCards, offers: walletTools.offers, filter: $offerFilter, editor: $offerEditor,
+                           importOffers: { sheet = .bank(true) }, importFromChrome: { sheet = .browserOffers })
+                    .toolbar { searchButton }
+            }
+            .tabItem { Label("Offers", systemImage: "tag") }
+            .tag(2)
+
+            NavigationStack {
+                walletScreen
+                    .navigationTitle("Your cards")
+                    .toolbar {
+                        searchButton
+                        ToolbarItem(placement: .primaryAction) {
+                            Menu("Add cards", systemImage: "plus") {
+                                Button("Add by name", systemImage: "magnifyingglass") { sheet = .add }
+                                Button("Import from issuer", systemImage: "square.and.arrow.down") { sheet = .bank(false) }
+                            }
+                        }
+                    }
+            }
+            .tabItem { Label("Cards", systemImage: "creditcard") }
+            .tag(3)
+
+            NavigationStack {
+                CardChatView(wallet: wallet, cards: ownedCards, offers: toolState.active, messages: $chatMessages)
+                    .toolbar { searchButton }
             }
             .tabItem { Label("Ask AI", systemImage: "sparkles") }
-            .tag(2)
+            .tag(4)
         }
-        .sheet(isPresented: $addingCards) {
-            NavigationStack {
-                CardPicker(cards: walletCatalog.cards, selected: wallet.cardIDs, add: add, addCustom: saveCustom,
-                           addIssuerCard: addIssuerCard)
+        #if DEBUG
+        .onAppear(perform: applyWalletLaunchOverride)
+        #endif
+        .onChange(of: shouldLocate, initial: true) { _, enabled in
+            if enabled { nearby.start() } else { nearby.stop() }
+        }
+        .sheet(item: $sheet) { current in
+            switch current {
+            case .add:
+                NavigationStack { picker }
+            case .bank(let offers):
+                NavigationStack {
+                    BankImportView(cards: walletCatalog.cards, owned: wallet.cardIDs, tools: walletTools,
+                                   addCards: importCards, openCatalog: { showImportCatalog = true },
+                                   reviewOffer: { importedOffer = $0 }, startsWithOffer: offers)
+                        .sheet(item: $importedOffer) { item in offerSheet(item) }
+                        .sheet(isPresented: $showImportCatalog) { NavigationStack { picker } }
+                }
+            case .browserOffers:
+                NavigationStack { BrowserOfferImportView(cards: ownedCards, commit: importBrowserBatch) }
+            case .wizard:
+                NavigationStack {
+                    PurchaseWizard(initialCategory: category, amount: purchaseAmount) { next, amount in
+                        category = next
+                        place = nil
+                        purchaseAmount = amount
+                        selection = 1
+                    }
+                }
+            case .plan(let card):
+                NavigationStack {
+                    CardPlanView(card: card, plan: toolState.plans[card.id] ?? CardPlan()) {
+                        walletTools.wrappedValue.plans[card.id] = $0
+                    }
+                }
             }
+        }
+        .sheet(item: $offerEditor) { item in offerSheet(item) }
+    }
+
+    private var searchButton: some ToolbarContent {
+        ToolbarItem(placement: .primaryAction) {
+            NavigationLink {
+                WalletSearch(catalog: walletCatalog, wallet: wallet, offers: toolState.offers,
+                             coordinate: nearby.coordinate, detail: cardDetails, route: route)
+            } label: {
+                Label("Search Perkfolio", systemImage: "magnifyingglass")
+            }
+        }
+    }
+
+    private var picker: some View {
+        CardPicker(cards: walletCatalog.cards, selected: wallet.cardIDs, preferredIssuers: toolState.issuers,
+                   add: add, addCustom: saveCustom, addIssuerCard: addIssuerCard)
+    }
+
+    private func offerSheet(_ item: SavedOffer) -> some View {
+        NavigationStack {
+            OfferEditor(offer: item, cards: ownedCards, existing: toolState.offers.contains { $0.id == item.id },
+                        save: saveOffer) { offer in
+                PerkNotifications.cancel("offer-\(offer.id)")
+                walletTools.wrappedValue.offers.removeAll { $0.id == offer.id }
+            }
+        }
+    }
+
+    private func importBrowserBatch(_ batch: BrowserOfferBatch, cardID: String) -> (added: Int, activated: Int) {
+        guard ownedCards.contains(where: { $0.id == cardID && batch.issuer.matches($0.issuer) }) else { return (0, 0) }
+        var updated = toolState
+        let result = batch.merge(into: &updated.offers, cardID: cardID)
+        updated.importedAt[batch.issuer.rawValue] = .now
+        walletTools.wrappedValue = updated
+        offerFilter = .all
+        return result
+    }
+
+    private func saveOffer(_ item: SavedOffer) {
+        var updated = toolState
+        if let index = updated.offers.firstIndex(where: { $0.id == item.id }) {
+            updated.offers[index] = item
+        } else {
+            updated.offers.append(item)
+            if item.source.hasPrefix("Issuer import") {
+                let bank = Issuer.allCases.first { item.source.hasSuffix(" · " + $0.name) } ?? .other
+                updated.importedAt[bank.rawValue] = .now
+            }
+        }
+        walletTools.wrappedValue = updated
+    }
+
+    private func route(_ route: WalletRoute) {
+        switch route {
+        case .addCards: sheet = .add
+        case .importCards: sheet = .bank(false)
+        case .ai: selection = 4
+        case .wizard: sheet = .wizard
+        case .bestCard:
+            category = nil
+            place = nil
+            selection = 1
+        case .offers(let filter):
+            offerFilter = filter
+            selection = 2
+        case .category(let selected):
+            category = selected
+            place = nil
+            selection = 1
+        case .place(let selected):
+            place = selected
+            category = nil
+            selection = 1
+        case .offer(let offer): offerEditor = offer
+        case .plan(let card): sheet = .plan(card)
         }
     }
 
     private var walletScreen: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 24) {
-                walletSummary
-                if !ownedCards.isEmpty {
-                    VStack(alignment: .leading, spacing: 12) {
-                        Text("Your cards").font(.title2.bold())
-                        LazyVGrid(columns: [GridItem(.adaptive(minimum: 148), spacing: 14)], alignment: .leading, spacing: 18) {
-                            ForEach(ownedCards) { card in
-                                NavigationLink {
-                                    CardDetails(card: card, isOwned: true, removeAndClose: true,
-                                                custom: wallet.customCards.first { $0.id == card.id },
-                                                editCustom: saveCustom, saveRefresh: saveIssuerCard) { remove(card) }
-                                        .id(card.id)
-                                } label: {
-                                    cardTile(card)
-                                }
-                                .buttonStyle(.plain)
-                            }
-                        }
+            VStack(alignment: .leading, spacing: 18) {
+                if ownedCards.isEmpty {
+                    ContentUnavailableView {
+                        Label("Your wallet is empty", systemImage: "creditcard")
+                    } description: {
+                        Text("Add a card to see its benefits and compare rewards.")
+                    } actions: {
+                        Button("Add a card") { sheet = .add }.buttonStyle(.borderedProminent)
                     }
-                }
-
-                VStack(alignment: .leading, spacing: 10) {
-                    Text("Explore the catalog").font(.title2.bold())
-                    ForEach(walletCatalog.cards.filter { !$0.isCustom }) { card in
-                        NavigationLink {
-                            CardDetails(card: card, isOwned: wallet.cardIDs.contains(card.id),
-                                        saveRefresh: saveIssuerCard) {
-                                if wallet.cardIDs.contains(card.id) { remove(card) } else { add(card) }
-                            }
-                        } label: {
-                            HStack(spacing: 14) {
-                                CardArtwork(card: card, thumbnail: true).frame(width: 62)
-                                VStack(alignment: .leading, spacing: 3) {
-                                    Text(card.name).font(.subheadline.weight(.semibold)).foregroundStyle(.primary)
-                                    Text(card.issuer).font(.caption).foregroundStyle(.secondary)
-                                }
-                                Spacer()
-                                Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
-                            }
-                            .padding(11)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .background(.background, in: RoundedRectangle(cornerRadius: 15))
-                        }
-                        .buttonStyle(.plain)
+                } else {
+                    ForEach(filteredCards) { card in
+                        NavigationLink { cardDetails(card) } label: { cardTile(card) }
+                            .buttonStyle(.plain)
+                    }
+                    if filteredCards.isEmpty {
+                        ContentUnavailableView.search(text: cardQuery)
                     }
                 }
             }
-            .padding(18)
-            .frame(maxWidth: 760)
+            .padding(Theme.pagePadding)
+            .frame(maxWidth: 620)
             .frame(maxWidth: .infinity)
         }
-        .background(Theme.page.opacity(0.55))
+        .background(Theme.page)
+        .searchable(text: $cardQuery, prompt: "Find a card in your wallet")
     }
 
-    private var walletSummary: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Label("Your rewards wallet", systemImage: "square.stack")
-                .font(.subheadline.weight(.semibold)).foregroundStyle(.white.opacity(0.78))
-            Text(ownedCards.isEmpty ? "Get to know your cards." : "\(ownedCards.count) \(ownedCards.count == 1 ? "card" : "cards") in your wallet")
-                .font(.system(.title, design: .serif, weight: .semibold))
-                .foregroundStyle(.white)
-                .accessibilityAddTraits(.isHeader)
-            Text(ownedCards.isEmpty ? "Add a card to see its benefits and compare rewards." : "See which card earns more on your next purchase.")
-                .font(.subheadline).foregroundStyle(.white.opacity(0.82))
-            Button(ownedCards.isEmpty ? "Add your first card" : "Compare my cards",
-                   systemImage: ownedCards.isEmpty ? "plus" : "arrow.right") {
-                if ownedCards.isEmpty { addingCards = true } else { selection = 1 }
-            }
-            .buttonStyle(.borderedProminent)
-            .tint(.white)
-            .foregroundStyle(Theme.navy)
-            .padding(.top, 4)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(22)
-        .background {
-            RoundedRectangle(cornerRadius: 24)
-                .fill(LinearGradient(colors: [Theme.navy, Theme.accent], startPoint: .topLeading, endPoint: .bottomTrailing))
-        }
+    private var filteredCards: [CardProduct] {
+        ownedCards.filter { SearchText.containsTerms(cardQuery, in: "\($0.issuer) \($0.name) \($0.shortName)") }
+    }
+
+    private func cardDetails(_ card: CardProduct) -> CardDetails {
+        let hasCard = wallet.cardIDs.contains(card.id)
+        return CardDetails(card: card, isOwned: hasCard, removeAndClose: hasCard,
+                           custom: wallet.customCards.first { $0.id == card.id },
+                           editCustom: saveCustom, saveRefresh: saveIssuerCard,
+                           plan: toolState.plans[card.id],
+                           cardOffers: toolState.offers.filter { $0.cardID == card.id },
+                           openPlan: { sheet = .plan(card) },
+                           openOffer: { offerEditor = $0 },
+                           toggleWallet: {
+                               if wallet.cardIDs.contains(card.id) { remove(card) } else { add(card) }
+                           })
     }
 
     private func cardTile(_ card: CardProduct) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            CardArtwork(card: card)
-            Text(card.shortName).font(.subheadline.weight(.semibold))
-            Text(card.annualFeeLabel)
-                .font(.caption).foregroundStyle(.secondary)
+        let layout = typeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 16))
+            : AnyLayout(HStackLayout(alignment: .center, spacing: 16))
+        return layout {
+            CardArtwork(card: card, thumbnail: true)
+                .frame(width: typeSize.isAccessibilitySize ? 150 : 108)
+            VStack(alignment: .leading, spacing: 6) {
+                Text(card.shortName).font(.headline)
+                    .foregroundStyle(.primary)
+                    .fixedSize(horizontal: false, vertical: true)
+                Text(card.issuer).font(.subheadline).foregroundStyle(.secondary)
+                Text(card.annualFeeLabel).font(.footnote).foregroundStyle(.secondary)
+                if let renewal = toolState.plans[card.id]?.renewal {
+                    Text("Renews \(renewal.formatted(date: .abbreviated, time: .omitted))")
+                        .font(.footnote).foregroundStyle(.secondary)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            if !typeSize.isAccessibilitySize {
+                Image(systemName: "chevron.right")
+                    .font(.footnote.weight(.semibold)).foregroundStyle(Theme.accent)
+                    .accessibilityHidden(true)
+            }
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .perkSurface(padding: 17)
+        .accessibilityElement(children: .combine)
+    }
+
+    #if DEBUG
+    private func applyWalletLaunchOverride() {
+        let args = ProcessInfo.processInfo.arguments
+        guard !appliedWalletOverride, let flag = args.firstIndex(of: "--replace-wallet-cards"),
+              args.indices.contains(flag + 1) else { return }
+        appliedWalletOverride = true
+        let ids = Set(args[flag + 1].split(separator: ",").map(String.init))
+        guard !ids.isEmpty, ids.isSubset(of: Set(walletCatalog.cards.map(\.id))) else { return }
+        replaceWalletCards(with: ids)
+        if let stored = UserDefaults.standard.data(forKey: "perkfolio.wallet.v1"),
+           Wallet(stored: stored).cardIDs == ids {
+            print("Perkfolio wallet verified with \(ids.count) selected cards: \(ids.sorted().joined(separator: ", ")).")
+            fflush(nil)
+        }
+    }
+    #endif
+
+    private func importCards(_ cards: [CardProduct]) {
+        var updated = wallet
+        updated.cardIDs.formUnion(cards.map(\.id))
+        persist(updated)
     }
 
     private func add(_ card: CardProduct) {
@@ -219,9 +451,29 @@ struct WalletTabs: View {
     }
 
     private func remove(_ card: CardProduct) {
+        replaceWalletCards(with: wallet.cardIDs.subtracting([card.id]))
+    }
+
+    private func replaceWalletCards(with ids: Set<String>) {
         var updated = wallet
-        updated.cardIDs.remove(card.id)
+        let removed = updated.cardIDs.subtracting(ids)
+        updated.cardIDs = ids
         persist(updated)
+
+        var tracking = toolState
+        for id in removed {
+            PerkNotifications.cancel("renewal-\(id)")
+            tracking.plans[id]?.renewalReminder = false
+        }
+        for reminder in tracking.arrivalReminders where removed.contains(reminder.cardID) {
+            PerkNotifications.cancel(reminder.id.uuidString)
+        }
+        tracking.arrivalReminders.removeAll { removed.contains($0.cardID) }
+        for index in tracking.offers.indices where removed.contains(tracking.offers[index].cardID) {
+            PerkNotifications.cancel("offer-\(tracking.offers[index].id)")
+            tracking.offers[index].remindBeforeExpiry = false
+        }
+        walletTools.wrappedValue = tracking
     }
 
     private func saveValues(_ values: [String: Double]) {
@@ -240,6 +492,7 @@ struct WalletTabs: View {
 struct CardPicker: View {
     let cards: [CardProduct]
     let selected: Set<String>
+    let preferredIssuers: Set<Issuer>
     let add: (CardProduct) -> Void
     let addCustom: (CustomCard) -> Void
     let addIssuerCard: (CardProduct) -> Void
@@ -248,7 +501,7 @@ struct CardPicker: View {
     @State private var lastMessage: String?
     @State private var suggestions: [String] = []
     @State private var showConnection = false
-    @AppStorage("perkfolio.chat.server") private var server = ""
+    @AppStorage(ChatConnection.serverPreference) private var server = ChatConnection.hostedServer
     @Environment(\.dismiss) private var dismiss
 
     private var queryName: String { query.trimmingCharacters(in: .whitespacesAndNewlines) }
@@ -261,6 +514,14 @@ struct CardPicker: View {
             let searchText = "\(card.issuer) \(card.name) \(card.shortName)"
                 .replacingOccurrences(of: "American Express", with: "American Express Amex")
             return words.allSatisfy { searchText.localizedCaseInsensitiveContains($0) }
+        }
+    }
+
+    private var groups: [(issuer: String, cards: [CardProduct])] {
+        Dictionary(grouping: matches, by: \.issuer).map { ($0.key, $0.value) }.sorted { left, right in
+            let preferred = preferredIssuers.contains { $0.matches(left.0) }
+            let otherPreferred = preferredIssuers.contains { $0.matches(right.0) }
+            return preferred == otherPreferred ? left.0 < right.0 : preferred
         }
     }
 
@@ -292,25 +553,30 @@ struct CardPicker: View {
                 Text("No saved catalog match. Search official issuer sites or add the card manually.")
                     .font(.subheadline).foregroundStyle(.secondary)
             }
-            ForEach(matches) { card in
-                Button {
-                    add(card)
-                } label: {
-                    HStack(spacing: 14) {
-                        CardArtwork(card: card, thumbnail: true).frame(width: 63)
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text(card.name).font(.subheadline.bold()).foregroundStyle(.primary)
-                            Text(card.issuer).font(.caption).foregroundStyle(.secondary)
+            ForEach(groups, id: \.issuer) { group in
+                Section(group.issuer) {
+                    ForEach(group.cards) { card in
+                        Button {
+                            add(card)
+                        } label: {
+                            HStack(spacing: 14) {
+                                CardArtwork(card: card, thumbnail: true).frame(width: 63)
+                                VStack(alignment: .leading, spacing: 3) {
+                                    Text(card.name).font(.subheadline.bold()).foregroundStyle(.primary)
+                                    Text(card.issuer).font(.caption).foregroundStyle(.secondary)
+                                }
+                                Spacer()
+                                Image(systemName: selected.contains(card.id) ? "checkmark.circle.fill" : "plus.circle")
+                                    .font(.title3).foregroundStyle(Theme.accent)
+                            }
                         }
-                        Spacer()
-                        Image(systemName: selected.contains(card.id) ? "checkmark.circle.fill" : "plus.circle")
-                            .font(.title3).foregroundStyle(Theme.accent)
+                        .disabled(selected.contains(card.id))
+                        .accessibilityHint(selected.contains(card.id) ? "Already in your wallet" : "Adds this card to your wallet")
                     }
                 }
-                .disabled(selected.contains(card.id))
-                .accessibilityHint(selected.contains(card.id) ? "Already in your wallet" : "Adds this card to your wallet")
             }
         }
+        .perkList()
         .searchable(text: $query, prompt: "Enter a card name")
         .onSubmit(of: .search) {
             let exact = matches.filter { card in
@@ -377,6 +643,10 @@ struct CardDetails: View {
     var custom: CustomCard? = nil
     var editCustom: ((CustomCard) -> Void)? = nil
     var saveRefresh: ((CardProduct) -> Void)? = nil
+    var plan: CardPlan?
+    var cardOffers: [SavedOffer] = []
+    var openPlan: (() -> Void)?
+    var openOffer: ((SavedOffer) -> Void)?
     let toggleWallet: () -> Void
     @State private var showRemove = false
     @State private var showEdit = false
@@ -385,22 +655,22 @@ struct CardDetails: View {
     @State private var refreshing = false
     @State private var refreshMessage: String?
     @State private var showConnection = false
-    @AppStorage("perkfolio.chat.server") private var server = ""
+    @AppStorage(ChatConnection.serverPreference) private var server = ChatConnection.hostedServer
     @Environment(\.dismiss) private var dismiss
 
     private var currentCard: CardProduct { edited?.product ?? refreshed ?? card }
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 22) {
+            VStack(alignment: .leading, spacing: 30) {
                 CardArtwork(card: currentCard).frame(maxWidth: 410).frame(maxWidth: .infinity)
-                VStack(alignment: .leading, spacing: 5) {
+                VStack(alignment: .leading, spacing: 10) {
                     Text(currentCard.issuer).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.accent)
                     Text(currentCard.name).font(.system(.largeTitle, design: .serif, weight: .semibold))
                     Text("\(currentCard.annualFeeLabel) · \(currentCard.program)")
                         .font(.subheadline).foregroundStyle(.secondary)
                 }
-                VStack(alignment: .leading, spacing: 12) {
+                VStack(alignment: .leading, spacing: 16) {
                     Text("Key benefits").font(.title2.bold())
                     ForEach(currentCard.benefits) { benefit in
                         VStack(alignment: .leading, spacing: 5) {
@@ -412,9 +682,7 @@ struct CardDetails: View {
                                 }.font(.footnote.weight(.semibold))
                             }
                         }
-                        .padding(14)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .background(.background, in: RoundedRectangle(cornerRadius: 14))
+                        .perkSurface(padding: 18)
                     }
                     if let source = currentCard.source {
                         Link(destination: source) {
@@ -469,6 +737,31 @@ struct CardDetails: View {
                     }
                 }
                 if isOwned {
+                    VStack(alignment: .leading, spacing: 16) {
+                        Text("Your benefits and tracking").font(.title2.bold())
+                        if let renewal = plan?.renewal {
+                            LabeledContent("Annual renewal", value: renewal.formatted(date: .abbreviated, time: .omitted))
+                        }
+                        if let plan, let target = plan.welcomeTarget, target > 0 {
+                            ProgressView(value: min(plan.amountSpent / target, 1)) {
+                                Text("Welcome spend: \(money(plan.amountSpent)) of \(money(target))")
+                            }
+                        }
+                        let savings = cardOffers.filter { $0.status == .redeemed }.compactMap(\.actualSavings).reduce(0, +)
+                        LabeledContent("Recorded savings", value: money(savings))
+                        if let openPlan {
+                            Button("Track renewal and welcome bonus", systemImage: "calendar", action: openPlan)
+                        }
+                        if let openOffer {
+                            ForEach(cardOffers) { offer in
+                                Button { openOffer(offer) } label: { OfferRow(offer: offer) }
+                            }
+                            Button("Save an offer", systemImage: "tag") { openOffer(SavedOffer(cardID: currentCard.id)) }
+                        }
+                    }
+                    .perkSurface()
+                }
+                if isOwned {
                     Button("Remove from wallet", role: .destructive) { showRemove = true }
                         .confirmationDialog("Remove this card?", isPresented: $showRemove, titleVisibility: .visible) {
                             Button("Remove card", role: .destructive) {
@@ -481,11 +774,11 @@ struct CardDetails: View {
                         .buttonStyle(.borderedProminent)
                 }
             }
-            .padding(18)
+            .padding(Theme.pagePadding)
             .frame(maxWidth: 650)
             .frame(maxWidth: .infinity)
         }
-        .background(Theme.page.opacity(0.55))
+        .background(Theme.page)
         .sheet(isPresented: $showConnection) {
             NavigationStack { ChatSetupView(server: $server) }
         }
@@ -538,6 +831,8 @@ struct CardArtwork: View {
         switch card.id {
         case "sapphire": (Color(red: 0.05, green: 0.15, blue: 0.30), Color(red: 0.18, green: 0.40, blue: 0.69), "diamond")
         case "business-platinum": (Color(red: 0.24, green: 0.29, blue: 0.35), Color(red: 0.53, green: 0.58, blue: 0.62), "building.columns")
+        case "hilton-honors": (Color(red: 0.08, green: 0.24, blue: 0.37), Color(red: 0.25, green: 0.47, blue: 0.65), "building.2")
+        case "bofa-premium-rewards-elite": (Color(red: 0.08, green: 0.09, blue: 0.12), Color(red: 0.27, green: 0.28, blue: 0.33), "sparkle")
         case "hilton-aspire": (Color(red: 0.16, green: 0.11, blue: 0.30), Color(red: 0.39, green: 0.29, blue: 0.60), "moon.stars")
         case "southwest-priority": (Color(red: 0.08, green: 0.13, blue: 0.41), Color(red: 0.26, green: 0.39, blue: 0.81), "airplane")
         case "amex-gold": (Color(red: 0.37, green: 0.23, blue: 0.10), Color(red: 0.66, green: 0.50, blue: 0.20), "sun.max")

@@ -1,4 +1,4 @@
-# Perkfolio 0.4
+# Perkfolio 0.4.1
 
 Open the existing Perkfolio Xcode project and run it on your iPhone. Choose **Best Card**, then allow location while using the app. Perkfolio looks for a likely restaurant while that tab is active. Nearby choices appear if the location is ambiguous.
 
@@ -11,7 +11,7 @@ Open the existing Perkfolio Xcode project and run it on your iPhone. Choose **Be
 
 ## Host the server on Render
 
-Put the project folder in a Git repository you control, with `render.yaml` at the repository root. Connect that repository through **New → Blueprint** in Render and set `OPENAI_API_KEY` to a fresh key there. Render generates `PERKFOLIO_PAIRING_CODE`; get it from the service’s Environment settings. Enter the Render HTTPS service URL and pairing code in **Ask AI → Connection**. Render’s free service may take a while to wake up on the first request.
+Put the project folder in a Git repository you control, with `render.yaml` at the repository root. Connect that repository through **New → Blueprint** in Render and set `OPENAI_API_KEY` to a fresh key there. Render generates `PERKFOLIO_PAIRING_CODE`; get it from the service’s Environment settings. The app defaults to the hosted Perkfolio Render address. Enter the pairing code in **Ask AI → Connection** if your device is not paired yet. You can enter a different Render service URL there if you deploy your own copy. Render’s free service may take a while to wake up on the first request.
 
 OpenAI receives the question, recent chat messages, selected card products, custom rewards rates, and point values. Custom benefit notes stay in the wallet on your iPhone. Restart an older local chat server or redeploy an older Render service after updating. Perkfolio does not attach GPS location to chat messages. The server has no conversation database and requests `store: false` from OpenAI. Local HTTP is for Debug builds on a trusted network. Use HTTPS for remote connections.
 

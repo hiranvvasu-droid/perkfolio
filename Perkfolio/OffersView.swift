@@ -1,0 +1,248 @@
+import SwiftUI
+
+enum OfferFilter: String, CaseIterable, Identifiable {
+    case all, available, activated, endingSoon, redeemed, expired
+    var id: Self { self }
+    var title: String { self == .endingSoon ? "Ending soon" : rawValue.capitalized }
+
+    func includes(_ offer: SavedOffer) -> Bool {
+        switch self {
+        case .all: true
+        case .available: offer.status == .available && !offer.isExpired()
+        case .activated: offer.status == .activated && !offer.isExpired()
+        case .endingSoon: offer.expiresWithin(14)
+        case .redeemed: offer.status == .redeemed
+        case .expired: offer.status != .redeemed && offer.isExpired()
+        }
+    }
+}
+
+struct OffersView: View {
+    let cards: [CardProduct]
+    @Binding var offers: [SavedOffer]
+    @Binding var filter: OfferFilter
+    @Binding var editor: SavedOffer?
+    let importOffers: () -> Void
+    let importFromChrome: () -> Void
+    @State private var query = ""
+
+    var body: some View {
+        List {
+            Section {
+                Picker("Show", selection: $filter) {
+                    ForEach(OfferFilter.allCases) { Text($0.title).tag($0) }
+                }
+                Button("Import from Chrome", systemImage: "laptopcomputer", action: importFromChrome)
+                Button("Import screenshot or text", systemImage: "doc.viewfinder", action: importOffers)
+            }
+            Section("Saved offers") {
+                if visible.isEmpty {
+                    Text("No \(filter == .all ? "saved" : filter.title.lowercased()) offers.")
+                        .foregroundStyle(.secondary)
+                    if offers.isEmpty {
+                        Button("Save an offer", systemImage: "plus") { add() }
+                            .disabled(cards.isEmpty)
+                    }
+                }
+                ForEach(visible) { offer in
+                    Button { editor = offer } label: {
+                        OfferRow(offer: offer, card: cards.first { $0.id == offer.cardID }?.shortName)
+                    }
+                }
+            }
+        }
+        .searchable(text: $query, prompt: "Merchant, offer, or card")
+        .perkList()
+        .navigationTitle("Offers")
+        .toolbar {
+            ToolbarItem(placement: .primaryAction) {
+                Button("Add offer", systemImage: "plus", action: add).disabled(cards.isEmpty)
+            }
+        }
+    }
+
+    private var visible: [SavedOffer] {
+        offers.filter { offer in
+            filter.includes(offer) && SearchText.containsTerms(query, in:
+                "\(offer.title) \(offer.merchant) \(offer.termsSummary) \(cards.first { $0.id == offer.cardID }?.name ?? "")")
+        }
+        .sorted { ($0.expiresOn ?? .distantFuture, $0.title) < ($1.expiresOn ?? .distantFuture, $1.title) }
+    }
+
+    private func add() {
+        guard let first = cards.first else { return }
+        editor = SavedOffer(cardID: first.id)
+    }
+}
+
+struct OfferRow: View {
+    let offer: SavedOffer
+    var card: String?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 5) {
+            HStack {
+                Text(offer.title).font(.headline)
+                Spacer()
+                Text(offer.isExpired() && offer.status != .redeemed ? "Expired" : offer.status.title)
+                    .font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+            }
+            Text([card, offer.termsSummary].compactMap { $0 }.joined(separator: " · "))
+                .font(.subheadline).foregroundStyle(.secondary)
+            if let savings = offer.actualSavings, offer.status == .redeemed {
+                Text("\(money(savings)) credited").font(.caption).foregroundStyle(.green)
+            } else if let expires = offer.expiresOn {
+                Text("Ends \(expires.formatted(date: .abbreviated, time: .omitted))")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+        }
+        .foregroundStyle(.primary)
+    }
+}
+
+struct OfferEditor: View {
+    let cards: [CardProduct]
+    let existing: Bool
+    let save: (SavedOffer) -> Void
+    let remove: (SavedOffer) -> Void
+    @Environment(\.dismiss) private var dismiss
+    @State private var offer: SavedOffer
+    @State private var value: String
+    @State private var minimum: String
+    @State private var maximum: String
+    @State private var savings: String
+    @State private var removePrompt = false
+    @State private var saving = false
+    @State private var message: String?
+
+    init(offer: SavedOffer, cards: [CardProduct], existing: Bool,
+         save: @escaping (SavedOffer) -> Void, remove: @escaping (SavedOffer) -> Void) {
+        self.cards = cards
+        self.existing = existing
+        self.save = save
+        self.remove = remove
+        _offer = State(initialValue: offer)
+        _value = State(initialValue: offer.value > 0 ? offer.value.formatted(.number) : "")
+        _minimum = State(initialValue: offer.minimumSpend?.formatted(.number) ?? "")
+        _maximum = State(initialValue: offer.maxCredit?.formatted(.number) ?? "")
+        _savings = State(initialValue: offer.actualSavings?.formatted(.number) ?? "")
+    }
+
+    private var valid: Bool {
+        let limit = offer.kind == .percentage ? 100.0 : 100_000.0
+        return !offer.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            && !offer.cardID.isEmpty
+            && (offer.kind == .termsOnly || decimalInput(value).map { (0.01...limit).contains($0) } == true)
+            && [minimum, maximum, savings].allSatisfy {
+                $0.isEmpty || decimalInput($0).map { (0...100_000).contains($0) } == true
+            }
+    }
+
+    var body: some View {
+        Form {
+            if let message {
+                Section { Text(message).font(.footnote).foregroundStyle(.secondary) }
+            }
+            Section {
+                Picker("Card", selection: $offer.cardID) {
+                    if !cards.contains(where: { $0.id == offer.cardID }) {
+                        Text("Previously saved card").tag(offer.cardID)
+                    }
+                    ForEach(cards) { Text($0.shortName).tag($0.id) }
+                }
+                TextField("Offer title", text: $offer.title)
+                TextField("Merchant (optional)", text: $offer.merchant)
+                Picker("Category", selection: $offer.category) {
+                    Text("Any").tag(Optional<SpendCategory>.none)
+                    ForEach(SpendCategory.allCases) { Text($0.title).tag(Optional($0)) }
+                }
+            } header: { Text("Offer") } footer: {
+                Text("Add the merchant or category to include this offer in Best Card.")
+            }
+            Section("Terms") {
+                Picker("Reward", selection: $offer.kind) {
+                    ForEach(OfferValueKind.allCases) { Text($0.title).tag($0) }
+                }
+                if offer.kind != .termsOnly {
+                    amountField(offer.kind == .amount ? "Credit ($)" : "Percent back", text: $value)
+                    amountField("Minimum spend ($), optional", text: $minimum)
+                    amountField("Credit limit ($), optional", text: $maximum)
+                }
+                TextField("Purchase restrictions or notes", text: $offer.details, axis: .vertical)
+                Toggle("Has an expiration date", isOn: Binding(
+                    get: { offer.expiresOn != nil },
+                    set: { offer.expiresOn = $0 ? (offer.expiresOn ?? Date.now) : nil }))
+                if offer.expiresOn != nil {
+                    DatePicker("Ends", selection: Binding(get: { offer.expiresOn ?? .now },
+                                                          set: { offer.expiresOn = $0 }), displayedComponents: .date)
+                    Toggle("Remind me the day before", isOn: $offer.remindBeforeExpiry)
+                }
+            }
+            Section {
+                Picker("Status", selection: $offer.status) {
+                    ForEach(OfferState.allCases) { Text($0.title).tag($0) }
+                }
+                if offer.status == .redeemed {
+                    amountField("Actual savings ($), optional", text: $savings)
+                    DatePicker("Redeemed on", selection: Binding(get: { offer.redeemedOn ?? .now },
+                                                                  set: { offer.redeemedOn = $0 }),
+                               in: ...Date.now, displayedComponents: .date)
+                }
+            } header: { Text("Tracking") } footer: {
+                Text("Activate the offer with the issuer first, then update its status here. Source: \(offer.source).")
+            }
+            if existing {
+                Button("Delete offer", role: .destructive) { removePrompt = true }
+            }
+        }
+        .perkList()
+        .navigationTitle(existing ? "Offer details" : "Save offer")
+        .toolbar {
+            ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() }.disabled(saving) }
+            ToolbarItem(placement: .confirmationAction) { Button("Save", action: commit).disabled(!valid || saving) }
+        }
+        .interactiveDismissDisabled(saving)
+        .confirmationDialog("Delete this offer?", isPresented: $removePrompt, titleVisibility: .visible) {
+            Button("Delete offer", role: .destructive) { remove(offer); dismiss() }
+        }
+    }
+
+    private func amountField(_ label: String, text: Binding<String>) -> some View {
+        TextField(label, text: text)
+        #if os(iOS)
+            .keyboardType(.decimalPad)
+        #endif
+    }
+
+    private func commit() {
+        guard valid else { return }
+        var update = offer
+        update.title = update.title.trimmingCharacters(in: .whitespacesAndNewlines)
+        update.merchant = update.merchant.trimmingCharacters(in: .whitespacesAndNewlines)
+        update.value = update.kind == .termsOnly ? 0 : decimalInput(value) ?? 0
+        update.minimumSpend = decimalInput(minimum)
+        update.maxCredit = decimalInput(maximum)
+        update.actualSavings = update.status == .redeemed ? decimalInput(savings) : nil
+        update.redeemedOn = update.status == .redeemed ? (update.redeemedOn ?? .now) : nil
+        let reminderID = "offer-\(update.id)"
+        guard update.remindBeforeExpiry, update.status != .redeemed, let date = update.expiresOn else {
+            update.remindBeforeExpiry = false
+            PerkNotifications.cancel(reminderID)
+            save(update)
+            dismiss()
+            return
+        }
+        saving = true
+        Task {
+            defer { saving = false }
+            do {
+                try await PerkNotifications.deadline(date, daysBefore: 1, id: reminderID,
+                                                     title: "\(update.title) ends tomorrow", body: update.termsSummary)
+                save(update)
+                dismiss()
+            } catch {
+                message = error.localizedDescription + " Turn off the reminder to save the offer."
+            }
+        }
+    }
+}

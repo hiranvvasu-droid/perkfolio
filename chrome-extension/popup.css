@@ -1,0 +1,22 @@
+:root { color-scheme: light dark; font: 14px/1.45 system-ui, sans-serif; }
+body { width: 350px; padding: 20px; margin: 0; color: #24243a; background: #f7f6f2; box-sizing: border-box; }
+h1 { font-size: 25px; line-height: 1.1; margin: 0 0 4px; }
+p { margin: 0 0 12px; }
+ol { margin: 16px 0; padding-left: 21px; }
+li + li { margin-top: 7px; }
+button, input { font: inherit; width: 100%; box-sizing: border-box; padding: 10px 13px; border-radius: 10px; }
+button { border: 1px solid transparent; font-weight: 650; background: #464d9f; color: white; cursor: pointer; }
+button:disabled { opacity: .65; cursor: wait; }
+.secondary { margin-top: 8px; background: transparent; color: #464d9f; border-color: currentColor; }
+input { margin: 6px 0 10px; border: 1px solid #aaa9bb; color: inherit; background: #fff; }
+label { font-weight: 600; }
+#status { margin: 10px 0; overflow-wrap: anywhere; }
+details { margin-bottom: 14px; }
+summary { cursor: pointer; font-weight: 600; }
+ul { max-height: 135px; overflow: auto; padding-left: 22px; }
+@media (prefers-color-scheme: dark) {
+  body { color: #f3f3fa; background: #20222f; }
+  input { background: #2a2d3d; border-color: #676b85; }
+  button { background: #b0bcff; color: #20222f; }
+  .secondary { background: transparent; color: #c4ccff; }
+}

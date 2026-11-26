@@ -1,7 +1,9 @@
 import Foundation
 
-enum SpendCategory: String, CaseIterable, Identifiable {
-    case dining, diningAbroad, gas, directFlight, southwest, hilton, everyday
+enum SpendCategory: String, CaseIterable, Identifiable, Codable {
+    case dining, diningAbroad, gas, usGas, supermarkets, groceryOnline, pharmacy, retail
+    case directFlight, southwest, hilton, hotels, carRental, transit
+    case streaming, entertainment, phoneInternet, utilities, everyday
 
     var id: String { rawValue }
     var title: String {
@@ -9,16 +11,51 @@ enum SpendCategory: String, CaseIterable, Identifiable {
         case .dining: "Dining in the U.S."
         case .diningAbroad: "Dining outside the U.S."
         case .gas: "Gas stations"
+        case .usGas: "U.S. gas stations"
+        case .supermarkets: "U.S. supermarkets"
+        case .groceryOnline: "Online grocery"
+        case .pharmacy: "Drugstores"
+        case .retail: "Retail and online shopping"
         case .directFlight: "Flights booked with an airline"
         case .southwest: "Southwest flights booked directly"
         case .hilton: "Hilton stays booked directly"
+        case .hotels: "Hotels booked directly"
+        case .carRental: "Car rentals booked directly"
+        case .transit: "Local transit"
+        case .streaming: "Streaming"
+        case .entertainment: "Entertainment"
+        case .phoneInternet: "Phone and internet"
+        case .utilities: "Utilities"
         case .everyday: "Everyday purchases"
         }
     }
 
+    var icon: String {
+        switch self {
+        case .dining, .diningAbroad: "fork.knife"
+        case .gas, .usGas: "fuelpump"
+        case .supermarkets, .groceryOnline: "cart"
+        case .pharmacy: "cross.case"
+        case .retail: "bag"
+        case .directFlight, .southwest: "airplane"
+        case .hilton, .hotels: "bed.double"
+        case .carRental: "car"
+        case .transit: "tram"
+        case .streaming: "play.tv"
+        case .entertainment: "ticket"
+        case .phoneInternet: "wifi"
+        case .utilities: "bolt"
+        case .everyday: "creditcard"
+        }
+    }
+
+    static let chatServerKeys: Set<String> = ["dining", "diningAbroad", "gas", "directFlight", "southwest", "hilton", "everyday"]
+
     var fallback: SpendCategory? {
         switch self {
         case .southwest: .directFlight
+        case .hilton: .hotels
+        case .usGas: .gas
         default: nil
         }
     }
@@ -40,9 +77,9 @@ struct CardProduct: Codable, Identifiable, Hashable {
     var defaultPointValue: Double
     let source: URL?
     let verified: String?
-    let rates: [String: Double]
+    var rates: [String: Double]
     var rewardKind: RewardKind? = nil
-    let benefits: [Benefit]
+    var benefits: [Benefit]
     var rateSources: [String: URL]? = nil
     var rateTerms: [String: String]? = nil
 
@@ -100,8 +137,24 @@ struct CardCatalog {
     func including(_ customCards: [CustomCard], issuerCards: [CardProduct] = []) -> Self {
         let refreshed = Dictionary(issuerCards.map { ($0.id, $0) }, uniquingKeysWith: { _, latest in latest })
         let bundled = Set(cards.map(\.id))
-        return Self(cards: cards.map { refreshed[$0.id] ?? $0 }
-                    + issuerCards.filter { !bundled.contains($0.id) }
+        let known = cards.map { bundled -> CardProduct in
+            guard var latest = refreshed[bundled.id] else { return bundled }
+            for (key, rate) in bundled.rates where !SpendCategory.chatServerKeys.contains(key) && latest.rates[key] == nil {
+                latest.rates[key] = rate
+                if let url = bundled.rateSources?[key] {
+                    var sources = latest.rateSources ?? [:]
+                    sources[key] = url
+                    latest.rateSources = sources
+                }
+                if let terms = bundled.rateTerms?[key] {
+                    var rateTerms = latest.rateTerms ?? [:]
+                    rateTerms[key] = terms
+                    latest.rateTerms = rateTerms
+                }
+            }
+            return latest
+        }
+        return Self(cards: known + issuerCards.filter { !bundled.contains($0.id) }
                     + customCards.map(\.product))
     }
 

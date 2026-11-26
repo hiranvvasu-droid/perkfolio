@@ -17,6 +17,7 @@ import subprocess
 import time
 
 from card_lookup import issuer_snapshots, lookup_payload, parse_lookup
+from offer_relay import OfferRelay, handle_offer_relay
 
 ROOT = Path(__file__).resolve().parent.parent
 MAX_BODY = 96_000
@@ -25,9 +26,21 @@ CATEGORIES = {
     "dining": "U.S. restaurant",
     "diningAbroad": "restaurant outside the U.S.",
     "gas": "gas station",
+    "usGas": "U.S. gas station",
     "directFlight": "flight booked directly with an airline",
     "southwest": "flight booked directly with Southwest",
     "hilton": "eligible Hilton stay booked directly",
+    "supermarkets": "eligible U.S. supermarket purchase",
+    "groceryOnline": "eligible online grocery purchase",
+    "pharmacy": "drugstore purchase",
+    "retail": "retail or online shopping",
+    "hotels": "hotel stay booked directly",
+    "carRental": "car rental booked directly",
+    "transit": "local transit",
+    "streaming": "streaming service",
+    "entertainment": "entertainment",
+    "phoneInternet": "phone or internet service",
+    "utilities": "utilities",
     "everyday": "ordinary eligible purchase",
 }
 INSTRUCTIONS = """
@@ -125,7 +138,8 @@ def make_input(body, catalog):
         comparisons = {}
         for key, label in CATEGORIES.items():
             base = rates.get("everyday")
-            fallback = rates.get("directFlight", base) if key == "southwest" else base
+            fallback_key = {"southwest": "directFlight", "hilton": "hotels", "usGas": "gas"}.get(key)
+            fallback = rates.get(fallback_key, base)
             rate = rates.get(key, fallback)
             if rate is not None:
                 comparisons[label] = ({"cash_back_percent": rate} if cash_back else
@@ -135,7 +149,7 @@ def make_input(body, catalog):
             "cents_per_point": None if cash_back else value, "standard_category_estimates": comparisons,
             "user_provided": card.get("userProvided", False), "saved_issuer_snapshot": card.get("savedIssuerSnapshot", False),
             "benefits": card["benefits"], "public_source": card["source"], "verified": card["verified"],
-            "rate_terms": {CATEGORIES[key]: text for key, text in card.get("rateTerms", {}).items() if text}
+            "rate_terms": {CATEGORIES[key]: text for key, text in card.get("rateTerms", {}).items() if key in CATEGORIES and text}
         })
     context = "Current wallet and issuer catalog facts:\n" + json.dumps(wallet, ensure_ascii=False)
     return [{"role": "developer", "content": context}, *history]
@@ -177,6 +191,7 @@ class ChatServer(ThreadingHTTPServer):
         self.requests = deque()
         self.lock = Lock()
         self.slots = BoundedSemaphore(2)
+        self.offer_relay = OfferRelay()
 
     def within_budget(self):
         with self.lock:
@@ -214,6 +229,8 @@ class ChatHandler(BaseHTTPRequestHandler):
             self.reply(404, {"error": "Endpoint not found."})
 
     def do_POST(self):
+        if self.path.startswith("/offer-sync/"):
+            return handle_offer_relay(self)
         if self.path not in ("/chat", "/cards/lookup"):
             return self.reply(404, {"error": "Endpoint not found."})
         auth = self.headers.get("Authorization", "").encode()

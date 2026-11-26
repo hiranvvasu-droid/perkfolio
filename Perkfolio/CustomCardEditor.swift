@@ -71,6 +71,7 @@ struct CustomCardEditor: View {
                     .lineLimit(3...6)
             }
         }
+        .perkList()
         .navigationTitle(existing == nil ? "Add custom card" : "Edit custom card")
         .toolbar {
             ToolbarItem(placement: .confirmationAction) {

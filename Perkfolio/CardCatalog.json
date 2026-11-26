@@ -2,7 +2,9 @@
   {
     "id": "sapphire", "issuer": "Chase", "name": "Sapphire Preferred", "shortName": "Sapphire Preferred", "program": "Ultimate Rewards", "annualFee": 95, "defaultPointValue": 1.25,
     "source": "https://creditcards.chase.com/rewards-credit-cards/sapphire/preferred", "verified": "2026-11-24",
-    "rates": {"dining": 3, "diningAbroad": 3, "gas": 3, "directFlight": 2, "hilton": 2, "everyday": 1},
+    "rates": {"dining": 3, "diningAbroad": 3, "gas": 3, "directFlight": 2, "hilton": 2, "everyday": 1, "groceryOnline": 3, "streaming": 3, "hotels": 2, "carRental": 2, "transit": 2},
+    "rateSources": {"groceryOnline": "https://creditcards.chase.com/rewards-credit-cards/sapphire/preferred", "streaming": "https://creditcards.chase.com/rewards-credit-cards/sapphire/preferred", "hotels": "https://creditcards.chase.com/rewards-credit-cards/sapphire/preferred", "carRental": "https://creditcards.chase.com/rewards-credit-cards/sapphire/preferred", "transit": "https://creditcards.chase.com/rewards-credit-cards/sapphire/preferred"},
+    "rateTerms": {"groceryOnline": "Eligible online grocery excludes Target, Walmart, and wholesale clubs.", "streaming": "For select streaming services on the issuer’s list.", "hotels": "Eligible travel booked directly. Chase Travel has separate terms.", "carRental": "Eligible travel booked directly. Chase Travel has separate terms.", "transit": "Eligible travel merchants include trains, buses, taxis, ferries, tolls, and parking."},
     "benefits": [
       {"title": "Dining rewards", "detail": "Earn 3× points on eligible dining, including qualifying takeout and delivery."},
       {"title": "Travel rewards", "detail": "Earn 5× points on eligible Chase Travel purchases and 2× on other eligible travel."},
@@ -61,12 +63,9 @@
     "defaultPointValue": 1.0,
     "source": "https://www.americanexpress.com/us/credit-cards/card/gold-card/",
     "verified": "2026-11-24",
-    "rates": {
-      "dining": 4,
-      "diningAbroad": 4,
-      "directFlight": 3,
-      "everyday": 1
-    },
+    "rates": {"dining": 4, "diningAbroad": 4, "directFlight": 3, "everyday": 1, "supermarkets": 4},
+    "rateSources": {"supermarkets": "https://www.americanexpress.com/en-us/account/get-started/gold/earn-rewards"},
+    "rateTerms": {"supermarkets": "For eligible U.S. supermarket purchases, up to $25,000 per calendar year, then 1×."},
     "benefits": [
       {
         "title": "Restaurant rewards",
@@ -97,11 +96,9 @@
     "source": "https://creditcards.chase.com/cash-back-credit-cards/freedom/unlimited",
     "verified": "2026-11-24",
     "rewardKind": "cashBack",
-    "rates": {
-      "dining": 3,
-      "diningAbroad": 3,
-      "everyday": 1.5
-    },
+    "rates": {"dining": 3, "diningAbroad": 3, "everyday": 1.5, "pharmacy": 3},
+    "rateSources": {"pharmacy": "https://creditcards.chase.com/cash-back-credit-cards/freedom/unlimited"},
+    "rateTerms": {"pharmacy": "For purchases classified by Chase as drugstores."},
     "benefits": [
       {
         "title": "Dining and drugstores",
@@ -176,6 +173,34 @@
         "title": "Anniversary bonus",
         "detail": "10,000 bonus miles each year starting on the first account anniversary."
       }
+    ]
+  },
+  {
+    "id": "hilton-honors", "issuer": "American Express", "name": "Hilton Honors American Express Card", "shortName": "Hilton Honors", "program": "Hilton Honors", "annualFee": 0, "defaultPointValue": 0.5,
+    "source": "https://www.americanexpress.com/us/credit-cards/card/hilton-honors/", "verified": "2026-11-24", "rewardKind": "points",
+    "rates": {"dining": 5, "diningAbroad": 3, "usGas": 5, "supermarkets": 5, "hilton": 7, "everyday": 3},
+    "rateSources": {"dining": "https://www.americanexpress.com/us/credit-cards/card/hilton-honors/", "diningAbroad": "https://www.americanexpress.com/us/credit-cards/card/hilton-honors/", "usGas": "https://www.americanexpress.com/us/credit-cards/card/hilton-honors/", "supermarkets": "https://www.americanexpress.com/us/credit-cards/card/hilton-honors/", "hilton": "https://www.americanexpress.com/us/credit-cards/card/hilton-honors/", "everyday": "https://www.americanexpress.com/us/credit-cards/card/hilton-honors/"},
+    "rateTerms": {"dining": "Eligible U.S. restaurants, including takeout and delivery.", "usGas": "Eligible U.S. gas stations. Superstores and warehouse clubs may be excluded.", "supermarkets": "Eligible U.S. supermarkets. Superstores and warehouse clubs may be excluded.", "hilton": "Eligible purchases made directly with participating Hilton hotels and resorts."},
+    "benefits": [
+      {"title": "Hilton Honors points", "detail": "Earn 7× on eligible direct Hilton purchases, 5× at eligible U.S. restaurants, supermarkets and gas stations, and 3× on other eligible purchases.", "source": "https://www.americanexpress.com/us/credit-cards/card/hilton-honors/"},
+      {"title": "Hilton Honors Silver status", "detail": "Complimentary Silver status. Earn Gold status through the end of the next calendar year after spending $20,000 on eligible purchases in a calendar year.", "source": "https://www.americanexpress.com/us/credit-cards/card/hilton-honors/"},
+      {"title": "No foreign transaction fees", "detail": "American Express does not charge a foreign transaction fee on this card.", "source": "https://www.americanexpress.com/us/credit-cards/card/hilton-honors/"},
+      {"title": "Amex Offers", "detail": "Eligible offers may be added to your card in the American Express app or account.", "source": "https://www.americanexpress.com/us/credit-cards/card/hilton-honors/"}
+    ]
+  },
+  {
+    "id": "bofa-premium-rewards-elite", "issuer": "Bank of America", "name": "Premium Rewards Elite Credit Card", "shortName": "Premium Rewards Elite", "program": "Bank of America Rewards", "annualFee": 550, "defaultPointValue": 1,
+    "source": "https://www.bankofamerica.com/credit-cards/products/premium-rewards-elite-credit-card/", "verified": "2026-11-24", "rewardKind": "points",
+    "rates": {"dining": 2, "diningAbroad": 2, "directFlight": 2, "hotels": 2, "carRental": 2, "transit": 2, "everyday": 1.5},
+    "rateSources": {"dining": "https://www.bankofamerica.com/credit-cards/products/premium-rewards-elite-credit-card/", "diningAbroad": "https://www.bankofamerica.com/credit-cards/products/premium-rewards-elite-credit-card/", "directFlight": "https://www.bankofamerica.com/credit-cards/products/premium-rewards-elite-credit-card/", "hotels": "https://www.bankofamerica.com/credit-cards/products/premium-rewards-elite-credit-card/", "carRental": "https://www.bankofamerica.com/credit-cards/products/premium-rewards-elite-credit-card/", "transit": "https://www.bankofamerica.com/credit-cards/products/premium-rewards-elite-credit-card/", "everyday": "https://www.bankofamerica.com/credit-cards/products/premium-rewards-elite-credit-card/"},
+    "rateTerms": {"dining": "Base card rate on eligible dining. An enrolled rewards tier may increase your rate.", "diningAbroad": "Base card rate on eligible dining. An enrolled rewards tier may increase your rate.", "everyday": "Base card rate. An enrolled rewards tier may increase your rate."},
+    "benefits": [
+      {"title": "Travel and dining points", "detail": "Earn 2 points per dollar on qualifying travel and dining and 1.5 points per dollar on other eligible purchases. Additional rewards depend on your Bank of America relationship and enrollment.", "source": "https://www.bankofamerica.com/credit-cards/products/premium-rewards-elite-credit-card/"},
+      {"title": "Airline incidental credits", "detail": "Up to $300 annually for qualifying airline incidental purchases such as baggage fees, seat upgrades and in-flight services.", "source": "https://www.bankofamerica.com/credit-cards/products/premium-rewards-elite-credit-card/"},
+      {"title": "Lifestyle credits", "detail": "Up to $150 annually for qualifying services including streaming, food delivery, fitness subscriptions and rideshare.", "source": "https://www.bankofamerica.com/credit-cards/products/premium-rewards-elite-credit-card/"},
+      {"title": "Airport screening credit", "detail": "Up to $120 every four years for a qualifying Global Entry or TSA PreCheck application fee.", "source": "https://www.bankofamerica.com/credit-cards/products/premium-rewards-elite-credit-card/"},
+      {"title": "Priority Pass Select", "detail": "Up to four complimentary memberships with lounge and experience access, subject to enrollment and program terms.", "source": "https://www.bankofamerica.com/credit-cards/products/premium-rewards-elite-credit-card/"},
+      {"title": "Airfare booked with points", "detail": "Save 20% when paying with points for eligible airfare through BofA Travel or the concierge.", "source": "https://www.bankofamerica.com/credit-cards/products/premium-rewards-elite-credit-card/"}
     ]
   }
 ]

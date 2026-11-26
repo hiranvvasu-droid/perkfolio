@@ -1,7 +1,7 @@
 import Security
 import SwiftUI
 
-private struct ChatMessage: Identifiable, Encodable {
+struct ChatMessage: Identifiable, Encodable {
     enum Role: String, Encodable { case user, assistant }
     var id = UUID()
     let role: Role
@@ -30,7 +30,31 @@ private struct ChatCard: Encodable {
         issuer = card.issuer
         name = card.name
         kind = card.kind
-        rates = card.rates
+        rates = card.rates.filter { SpendCategory.chatServerKeys.contains($0.key) }
+    }
+}
+
+private extension CardProduct {
+    var chatSnapshot: CardProduct {
+        var card = self
+        let keys = SpendCategory.chatServerKeys
+        card.rates = rates.filter { keys.contains($0.key) }
+        card.rateTerms = rateTerms?.filter { keys.contains($0.key) }
+        card.rateSources = rateSources?.filter { keys.contains($0.key) }
+        if card.rates["hilton"] == nil, let directHotelRate = rates["hotels"] {
+            card.rates["hilton"] = directHotelRate
+        }
+        if card.rates["gas"] == nil, let usGasRate = rates["usGas"] {
+            card.rates["gas"] = usGasRate
+            card.rateTerms = (card.rateTerms ?? [:]).merging(["gas": "Eligible U.S. gas stations."],
+                                                            uniquingKeysWith: { current, _ in current })
+        }
+        card.benefits = benefits.map { benefit in
+            var sourced = benefit
+            sourced.source = benefit.source ?? source
+            return sourced
+        }
+        return card
     }
 }
 
@@ -44,7 +68,7 @@ private enum ChatError: LocalizedError {
 
     var errorDescription: String? {
         switch self {
-        case .setup: "Enter the server address and pairing code in Connection."
+        case .setup: "Enter your pairing code in Connection."
         case .connection: "Couldn’t reach the chat server. Check the address and that the server is running."
         case .server(let message): message
         }
@@ -52,6 +76,35 @@ private enum ChatError: LocalizedError {
 }
 
 enum ChatConnection {
+    static let hostedServer = "https://perkfolio-chat.onrender.com"
+    static let serverPreference = "perkfolio.chat.server"
+    static var browserPairingCode: String {
+        let address = UserDefaults.standard.string(forKey: serverPreference) ?? hostedServer
+        guard endpoint(address)?.host == endpoint(hostedServer)?.host else { return "" }
+        return PairingCode.load()
+    }
+
+    static func prepareHostedConnection() {
+        let defaults = UserDefaults.standard
+        let saved = defaults.string(forKey: serverPreference) ?? ""
+        if saved.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            defaults.set(hostedServer, forKey: serverPreference)
+        }
+
+        #if DEBUG
+        // A signed Xcode launch can pair this device once without bundling a secret.
+        let environmentKey = "PERKFOLIO_BOOTSTRAP_PAIRING_CODE"
+        guard let value = ProcessInfo.processInfo.environment[environmentKey] else { return }
+        unsetenv(environmentKey)
+        let code = value.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard code.range(of: #"^[A-Za-z0-9_+\/=-]{16,128}$"#, options: .regularExpression) != nil,
+              PairingCode.save(code) else { return }
+        defaults.set(hostedServer, forKey: serverPreference)
+        print("Perkfolio hosted connection saved.")
+        fflush(nil)
+        #endif
+    }
+
     static func endpoint(_ address: String, route: [String] = ["chat"]) -> URL? {
         guard let parts = URLComponents(string: address.trimmingCharacters(in: .whitespacesAndNewlines)),
               let host = parts.host, !host.isEmpty, parts.user == nil, parts.password == nil,
@@ -147,8 +200,12 @@ private enum PairingCode {
 
 struct CardChatView: View {
     let wallet: Wallet
-    @AppStorage("perkfolio.chat.server") private var server = ""
-    @State private var messages: [ChatMessage] = []
+    @AppStorage(ChatConnection.serverPreference) private var server = ChatConnection.hostedServer
+    let cards: [CardProduct]
+    let offers: [SavedOffer]
+    @Binding var messages: [ChatMessage]
+    @State private var shareOffers = false
+    @State private var lastOfferContext = ""
     @State private var draft = ""
     @State private var pending = false
     @State private var showConnection = false
@@ -159,14 +216,14 @@ struct CardChatView: View {
     var body: some View {
         ScrollViewReader { proxy in
             ScrollView {
-                VStack(alignment: .leading, spacing: 16) {
+                VStack(alignment: .leading, spacing: 18) {
                     if messages.isEmpty { welcome }
                     ForEach(messages) { message in
                         Text(verbatim: message.text)
                             .textSelection(.enabled)
-                            .padding(13)
-                            .background(message.role == .user ? Theme.accent.opacity(0.15) : .primary.opacity(0.06),
-                                        in: RoundedRectangle(cornerRadius: 16))
+                            .padding(16)
+                            .background(message.role == .user ? Theme.accentSurface : Theme.surface,
+                                        in: .rect(cornerRadius: 19))
                             .frame(maxWidth: .infinity, alignment: message.role == .user ? .trailing : .leading)
                             .accessibilityLabel("\(message.role == .user ? "You" : "Perkfolio"): \(message.text)")
                     }
@@ -177,7 +234,7 @@ struct CardChatView: View {
                     }
                     Color.clear.frame(height: 1).id("bottom")
                 }
-                .padding(18)
+                .padding(Theme.pagePadding)
                 .frame(maxWidth: 680)
                 .frame(maxWidth: .infinity)
             }
@@ -186,27 +243,37 @@ struct CardChatView: View {
             }
             .onChange(of: pending) { _, _ in proxy.scrollTo("bottom", anchor: .bottom) }
         }
+        .background(Theme.page)
         .safeAreaInset(edge: .bottom) {
-            HStack(alignment: .bottom, spacing: 10) {
+            HStack(alignment: .bottom, spacing: 12) {
                 TextField("Ask about a purchase…", text: $draft, axis: .vertical)
-                    .textFieldStyle(.roundedBorder)
+                    .padding(.horizontal, 15)
+                    .padding(.vertical, 12)
                     .lineLimit(1...4)
+                    .background(Theme.surface, in: .rect(cornerRadius: 17))
+                    .overlay { RoundedRectangle(cornerRadius: 17).strokeBorder(Theme.border).allowsHitTesting(false) }
                 Button("Send", systemImage: "arrow.up.circle.fill", action: send)
-                    .labelStyle(.iconOnly).font(.title)
+                    .labelStyle(.iconOnly).font(.largeTitle)
+                    .frame(minWidth: 44, minHeight: 44)
                     .disabled(pending || question.isEmpty || question.count > 2_000)
             }
-            .padding(.horizontal, 16).padding(.vertical, 9)
-            .background(.regularMaterial)
+            .padding(.horizontal, Theme.pagePadding)
+            .padding(.vertical, 12)
+            .background(Theme.page)
         }
         .navigationTitle("Ask AI")
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
                 Button("Connection", systemImage: "gearshape") { showConnection = true }
             }
+            ToolbarItem(placement: .secondaryAction) {
+                Toggle("Include relevant saved offers", isOn: $shareOffers).disabled(pending)
+            }
             if !messages.isEmpty {
                 ToolbarItem(placement: .secondaryAction) {
                     Button("New chat", systemImage: "square.and.pencil") {
                         messages = []
+                        lastOfferContext = ""
                         error = nil
                     }
                     .disabled(pending)
@@ -219,27 +286,45 @@ struct CardChatView: View {
     }
 
     private var welcome: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Image(systemName: "sparkles").font(.largeTitle).foregroundStyle(Theme.accent)
-            Text("Which card should I use?").font(.system(.title, design: .serif, weight: .semibold))
-            Text("Ask about a purchase. The answer uses the cards in your wallet and your point values.")
-                .foregroundStyle(.secondary)
-            if server.isEmpty {
-                Button("Set up AI chat", systemImage: "link") { showConnection = true }
+        VStack(alignment: .leading, spacing: 21) {
+            VStack(alignment: .leading, spacing: 13) {
+                Image(systemName: "sparkles").font(.title2.weight(.semibold)).foregroundStyle(Theme.accent)
+                    .frame(width: 54, height: 54)
+                    .background(Theme.accentSurface, in: .rect(cornerRadius: 17))
+                    .accessibilityHidden(true)
+                Text("Which card should I use?")
+                    .font(.system(.title2, design: .rounded, weight: .semibold))
+                    .accessibilityAddTraits(.isHeader)
+                Text("Ask about a purchase and get a recommendation based on your wallet.")
+                    .foregroundStyle(.secondary)
+            }
+            .perkSurface(padding: 23)
+            if !ChatConnection.isConfigured(server) {
+                Button("Pair AI chat", systemImage: "link") { showConnection = true }
                     .buttonStyle(.borderedProminent)
             }
-            Button("Which card for a hotel stay?") { draft = "Which card should I use for a hotel stay?" }
-                .buttonStyle(.bordered)
-            Button("Which card should I use for dinner?") { draft = "Which of my cards should I use for dinner?" }
-                .buttonStyle(.bordered)
+            VStack(alignment: .leading, spacing: 10) {
+                suggestion("Which card for a hotel stay?", icon: "bed.double",
+                           question: "Which card should I use for a hotel stay?")
+                suggestion("Which card should I use for dinner?", icon: "fork.knife",
+                           question: "Which of my cards should I use for dinner?")
+            }
         }
-        .padding(.vertical, 12)
-        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func suggestion(_ label: String, icon: String, question: String) -> some View {
+        Button { draft = question } label: {
+            Label(label, systemImage: icon)
+                .font(.subheadline.weight(.medium))
+                .foregroundStyle(Theme.accent)
+                .perkSurface(padding: 15, radius: 15)
+        }
+        .buttonStyle(.plain)
     }
 
     private func send() {
         guard !pending, !question.isEmpty, question.count <= 2_000 else { return }
-        guard !wallet.cardIDs.isEmpty else {
+        guard !cards.isEmpty else {
             error = "Add a card to your wallet first."
             return
         }
@@ -247,17 +332,45 @@ struct CardChatView: View {
             showConnection = true
             return
         }
+        lastOfferContext = shareOffers ? offerContext(for: question) : ""
         messages.append(ChatMessage(role: .user, text: question))
         draft = ""
         ask()
     }
 
+    private func offerContext(for question: String) -> String {
+        let names = Dictionary(uniqueKeysWithValues: cards.map { ($0.id, $0.shortName) })
+        let matches = offers.filter {
+            names[$0.cardID] != nil && (SearchText.containsPhrase($0.merchant, in: question) ||
+                ($0.category.map { SearchText.containsPhrase($0.title, in: question) } ?? false))
+        }
+        let lines = matches.prefix(4).compactMap { offer -> String? in
+            guard let card = names[offer.cardID] else { return nil }
+            let scope = offer.merchant.isEmpty ? offer.category?.title ?? "" : String(offer.merchant.prefix(65))
+            let end = offer.expiresOn.map { " Ends " + $0.formatted(date: .abbreviated, time: .omitted) + "." } ?? ""
+            return "\(card), \(scope): \(offer.termsSummary).\(end)"
+        }
+        guard !lines.isEmpty else { return "" }
+        return "\n\nMy saved, activated offers (check eligibility and restrictions):\n" + lines.joined(separator: "\n")
+    }
+
     private func ask() {
         guard !pending, messages.last?.role == .user else { return }
-        let payload = ChatRequest(messages: Array(messages.suffix(9)), cardIDs: wallet.cardIDs.sorted(),
-                                  pointValues: wallet.pointValues.filter { wallet.cardIDs.contains($0.key) },
-                                  customCards: wallet.customCards.filter { wallet.cardIDs.contains($0.id) }.map(ChatCard.init),
-                                  issuerCards: wallet.issuerCards.filter { wallet.cardIDs.contains($0.id) })
+        var outbound = Array(messages.suffix(9))
+        if let index = outbound.indices.last, !lastOfferContext.isEmpty {
+            let user = outbound[index]
+            let budget = max(0, 2_000 - user.text.count)
+            if lastOfferContext.count <= budget {
+                outbound[index] = ChatMessage(role: .user, text: user.text + lastOfferContext)
+            }
+        }
+        let ownedIDs = Set(cards.map(\.id))
+        let pointValues = Dictionary(uniqueKeysWithValues: cards.map {
+            ($0.id, wallet.pointValues[$0.id, default: $0.defaultPointValue])
+        })
+        let payload = ChatRequest(messages: outbound, cardIDs: ownedIDs.sorted(), pointValues: pointValues,
+                                  customCards: wallet.customCards.filter { ownedIDs.contains($0.id) }.map(ChatCard.init),
+                                  issuerCards: cards.filter { $0.source != nil && !$0.isCustom }.map(\.chatSnapshot))
         let address = server
         let token = PairingCode.load()
         error = nil
@@ -296,11 +409,12 @@ struct ChatSetupView: View {
                 #endif
                     .autocorrectionDisabled()
             } footer: {
-                Text("Enter the address and pairing code from the Perkfolio server on your Mac. Your OpenAI key stays on the server.")
+                Text("The hosted server address is filled in. Use the Perkfolio pairing code from Render. For a local server, enter the address and code shown on your Mac.")
             }
             if saveError { Text("Couldn’t save the pairing code.").foregroundStyle(.secondary) }
         }
         .onAppear { address = server; token = PairingCode.load() }
+        .perkList()
         .navigationTitle("Chat connection")
         .toolbar {
             ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }

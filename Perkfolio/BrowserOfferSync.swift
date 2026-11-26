@@ -1,0 +1,199 @@
+import CryptoKit
+import Foundation
+import Security
+
+struct BrowserOfferBatch: Decodable {
+    let version: Int
+    let issuer: Issuer
+    let product: Product?
+    let offers: [Entry]
+
+    struct Product: Decodable {
+        let id: String
+        let name: String
+
+        func match(in cards: [CardProduct], issuer: Issuer) -> CardProduct? {
+            let candidates = cards.filter { issuer.matches($0.issuer) }
+            if let exact = candidates.first(where: { $0.id == id }) { return exact }
+            let words = productIdentity(name)
+            let matches = candidates.filter { !words.isEmpty && productIdentity($0.name) == words }
+            return matches.count == 1 ? matches.first : nil
+        }
+
+        private func productIdentity(_ label: String) -> [String] {
+            SearchText.name(label).split(separator: " ").map(String.init).filter {
+                !["american", "express", "amex", "card", "credit", "the"].contains($0)
+            }
+        }
+    }
+
+    struct Entry: Decodable {
+        let merchant: String
+        let terms: String
+        let expires: String
+        let activated: Bool
+
+        var identity: String {
+            let parts = [merchant, terms].map(SearchText.name).joined(separator: "|")
+            return BrowserOfferSync.hash(parts)
+        }
+
+        private var expiryDate: Date? {
+            let match = expires.range(of: #"\b\d{1,2}/\d{1,2}/\d{2,4}\b|\b[A-Za-z]{3,9}\.? \d{1,2},? \d{4}\b"#,
+                                      options: .regularExpression)
+            guard let match else { return nil }
+            let dateText = String(expires[match]).replacingOccurrences(of: ".", with: "")
+            let formatter = DateFormatter()
+            formatter.locale = Locale(identifier: "en_US_POSIX")
+            formatter.calendar = Calendar(identifier: .gregorian)
+            for pattern in ["M/d/yyyy", "M/d/yy", "MMM d, yyyy", "MMMM d, yyyy", "MMM d yyyy", "MMMM d yyyy"] {
+                formatter.dateFormat = pattern
+                if let value = formatter.date(from: dateText), (2020...2100).contains(
+                    formatter.calendar.component(.year, from: value)
+                ) { return value }
+            }
+            return nil
+        }
+
+        func offer(for cardID: String, issuer: Issuer) -> SavedOffer {
+            SavedOffer(cardID: cardID, merchant: merchant, title: merchant, details: terms,
+                       status: activated ? .activated : .available, kind: .termsOnly, expiresOn: expiryDate,
+                       source: "Chrome import · \(issuer.name)", browserImportID: identity)
+        }
+    }
+
+    static func load(_ data: Data) throws -> Self {
+        guard data.count <= 384_000 else { throw BrowserOfferSync.Failure.invalidBatch }
+        let batch = try JSONDecoder().decode(Self.self, from: data)
+        guard batch.version == 1, batch.issuer == .amex, (1...500).contains(batch.offers.count),
+              batch.product.map({ $0.id.range(of: #"^[a-z0-9-]{1,48}$"#, options: .regularExpression) != nil
+                  && !$0.name.isEmpty && $0.name.count <= 120 }) ?? true,
+              batch.offers.allSatisfy({
+                  !$0.merchant.isEmpty && $0.merchant.count <= 100 && !$0.terms.isEmpty &&
+                  $0.terms.count <= 280 && $0.expires.count <= 280
+              }) else { throw BrowserOfferSync.Failure.invalidBatch }
+        return batch
+    }
+
+    func merge(into existing: inout [SavedOffer], cardID: String) -> (added: Int, activated: Int) {
+        var indices = Dictionary(existing.enumerated().compactMap { index, offer in
+            offer.cardID == cardID ? offer.browserImportID.map { ($0, index) } : nil
+        }, uniquingKeysWith: { first, _ in first })
+        var added = 0
+        var activated = 0
+        for entry in offers {
+            let offer = entry.offer(for: cardID, issuer: issuer)
+            if let index = indices[entry.identity] {
+                if existing[index].status == .available && entry.activated {
+                    existing[index].status = .activated
+                    activated += 1
+                }
+                if existing[index].expiresOn == nil {
+                    existing[index].expiresOn = offer.expiresOn
+                }
+            } else {
+                indices[entry.identity] = existing.count
+                existing.append(offer)
+                added += 1
+            }
+        }
+        return (added, activated)
+    }
+}
+
+enum BrowserOfferSync {
+    private static let relay = URL(string: "https://perkfolio-chat.onrender.com")!
+
+    struct Session {
+        let id: String
+        let readToken: String
+        let uploadToken: String
+        let key: Data
+
+        var code: String { "PF1.\(id).\(uploadToken).\(BrowserOfferSync.base64URL(key))" }
+    }
+
+    struct Packet: Decodable {
+        let id: String
+        let data: String
+    }
+
+    private struct Reply: Decodable {
+        let packets: [Packet]?
+        let error: String?
+    }
+
+    enum Failure: LocalizedError {
+        case pairing, offline, invalidBatch, server(String)
+        var errorDescription: String? {
+            switch self {
+            case .pairing: "Set up the hosted Ask AI connection before pairing Chrome. You can also import an offer file."
+            case .offline: "The sync server is unavailable. Try again or import an offer file."
+            case .invalidBatch: "This file or transfer does not contain a readable Perkfolio offer batch."
+            case .server(let message): message
+            }
+        }
+    }
+
+    static func start(pairingCode: String) async throws -> Session {
+        guard !pairingCode.isEmpty else { throw Failure.pairing }
+        let session = Session(id: UUID().uuidString.replacingOccurrences(of: "-", with: "").lowercased(),
+                              readToken: base64URL(try randomBytes()),
+                              uploadToken: base64URL(try randomBytes()), key: try randomBytes())
+        _ = try await post("new", token: pairingCode, body: [
+            "id": session.id, "readHash": hash(session.readToken), "writeHash": hash(session.uploadToken)
+        ])
+        return session
+    }
+
+    static func receive(_ session: Session) async throws -> [(packet: Packet, batch: BrowserOfferBatch)] {
+        let reply = try await post("\(session.id)/pull", token: session.readToken)
+        let packets = reply.packets ?? []
+        let decoded = packets.compactMap { packet -> (Packet, BrowserOfferBatch)? in
+            guard let sealed = Data(base64Encoded: packet.data),
+                  let box = try? AES.GCM.SealedBox(combined: sealed),
+                  let batch = try? AES.GCM.open(box, using: SymmetricKey(data: session.key),
+                                                authenticating: Data(session.id.utf8)),
+                  let decoded = try? BrowserOfferBatch.load(batch) else { return nil }
+            return (packet, decoded)
+        }
+        if !packets.isEmpty && decoded.isEmpty { throw Failure.invalidBatch }
+        return decoded
+    }
+
+    static func acknowledge(_ session: Session, packet: Packet) async throws {
+        _ = try await post("\(session.id)/ack", token: session.readToken, body: ["id": packet.id])
+    }
+
+    static func hash(_ text: String) -> String {
+        SHA256.hash(data: Data(text.utf8)).map { String(format: "%02x", $0) }.joined()
+    }
+
+    private static func base64URL(_ data: Data) -> String {
+        data.base64EncodedString().replacingOccurrences(of: "/", with: "_")
+            .replacingOccurrences(of: "+", with: "-").replacingOccurrences(of: "=", with: "")
+    }
+
+    private static func randomBytes() throws -> Data {
+        var bytes = [UInt8](repeating: 0, count: 32)
+        guard SecRandomCopyBytes(kSecRandomDefault, bytes.count, &bytes) == errSecSuccess else {
+            throw Failure.offline
+        }
+        return Data(bytes)
+    }
+
+    private static func post(_ route: String, token: String, body: [String: String] = [:]) async throws -> Reply {
+        let url = relay.appendingPathComponent("offer-sync").appendingPathComponent(route)
+        var request = URLRequest(url: url, timeoutInterval: 45)
+        request.httpMethod = "POST"
+        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.httpBody = try JSONEncoder().encode(body)
+        let (data, response) = try await URLSession.shared.data(for: request)
+        let reply = try? JSONDecoder().decode(Reply.self, from: data)
+        guard (response as? HTTPURLResponse)?.statusCode == 200, let reply else {
+            throw Failure.server(reply?.error ?? "Browser sync couldn’t finish. Try again or import an offer file.")
+        }
+        return reply
+    }
+}

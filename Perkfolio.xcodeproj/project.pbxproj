@@ -15,6 +15,15 @@
 		A00000000000000000000007 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = B00000000000000000000007 /* Assets.xcassets */; };
 		A00000000000000000000008 /* CardChatView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B00000000000000000000008 /* CardChatView.swift */; };
 		A0000000000000000000000A /* CustomCardEditor.swift in Sources */ = {isa = PBXBuildFile; fileRef = B0000000000000000000000A /* CustomCardEditor.swift */; };
+		A0000000000000000000000B /* WalletTools.swift in Sources */ = {isa = PBXBuildFile; fileRef = B0000000000000000000000B /* WalletTools.swift */; };
+		A0000000000000000000000C /* PerkNotifications.swift in Sources */ = {isa = PBXBuildFile; fileRef = B0000000000000000000000C /* PerkNotifications.swift */; };
+		A0000000000000000000000D /* OffersView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B0000000000000000000000D /* OffersView.swift */; };
+		A0000000000000000000000E /* CardPlanView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B0000000000000000000000E /* CardPlanView.swift */; };
+		A0000000000000000000000F /* BankImportView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B0000000000000000000000F /* BankImportView.swift */; };
+		A00000000000000000000010 /* WalletDashboard.swift in Sources */ = {isa = PBXBuildFile; fileRef = B00000000000000000000010 /* WalletDashboard.swift */; };
+		A00000000000000000000011 /* WalletSearch.swift in Sources */ = {isa = PBXBuildFile; fileRef = B00000000000000000000011 /* WalletSearch.swift */; };
+		A00000000000000000000012 /* BrowserOfferSync.swift in Sources */ = {isa = PBXBuildFile; fileRef = B00000000000000000000012 /* BrowserOfferSync.swift */; };
+		A00000000000000000000013 /* BrowserOfferImportView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B00000000000000000000013 /* BrowserOfferImportView.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -28,6 +37,15 @@
 		B00000000000000000000008 /* CardChatView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CardChatView.swift; sourceTree = "<group>"; };
 		B00000000000000000000009 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		B0000000000000000000000A /* CustomCardEditor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CustomCardEditor.swift; sourceTree = "<group>"; };
+		B0000000000000000000000B /* WalletTools.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WalletTools.swift; sourceTree = "<group>"; };
+		B0000000000000000000000C /* PerkNotifications.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PerkNotifications.swift; sourceTree = "<group>"; };
+		B0000000000000000000000D /* OffersView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OffersView.swift; sourceTree = "<group>"; };
+		B0000000000000000000000E /* CardPlanView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CardPlanView.swift; sourceTree = "<group>"; };
+		B0000000000000000000000F /* BankImportView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BankImportView.swift; sourceTree = "<group>"; };
+		B00000000000000000000010 /* WalletDashboard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WalletDashboard.swift; sourceTree = "<group>"; };
+		B00000000000000000000011 /* WalletSearch.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WalletSearch.swift; sourceTree = "<group>"; };
+		B00000000000000000000012 /* BrowserOfferSync.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BrowserOfferSync.swift; sourceTree = "<group>"; };
+		B00000000000000000000013 /* BrowserOfferImportView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BrowserOfferImportView.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -58,6 +76,15 @@
 				B00000000000000000000004 /* NearbyRestaurants.swift */,
 				B00000000000000000000008 /* CardChatView.swift */,
 				B0000000000000000000000A /* CustomCardEditor.swift */,
+				B0000000000000000000000B /* WalletTools.swift */,
+				B0000000000000000000000C /* PerkNotifications.swift */,
+				B0000000000000000000000D /* OffersView.swift */,
+				B0000000000000000000000E /* CardPlanView.swift */,
+				B0000000000000000000000F /* BankImportView.swift */,
+				B00000000000000000000010 /* WalletDashboard.swift */,
+				B00000000000000000000011 /* WalletSearch.swift */,
+				B00000000000000000000012 /* BrowserOfferSync.swift */,
+				B00000000000000000000013 /* BrowserOfferImportView.swift */,
 				B00000000000000000000009 /* Info.plist */,
 				B00000000000000000000005 /* CardCatalog.json */,
 				B00000000000000000000007 /* Assets.xcassets */,
@@ -148,6 +175,15 @@
 				A00000000000000000000004 /* NearbyRestaurants.swift in Sources */,
 				A00000000000000000000008 /* CardChatView.swift in Sources */,
 				A0000000000000000000000A /* CustomCardEditor.swift in Sources */,
+				A0000000000000000000000B /* WalletTools.swift in Sources */,
+				A0000000000000000000000C /* PerkNotifications.swift in Sources */,
+				A0000000000000000000000D /* OffersView.swift in Sources */,
+				A0000000000000000000000E /* CardPlanView.swift in Sources */,
+				A0000000000000000000000F /* BankImportView.swift in Sources */,
+				A00000000000000000000010 /* WalletDashboard.swift in Sources */,
+				A00000000000000000000011 /* WalletSearch.swift in Sources */,
+				A00000000000000000000013 /* BrowserOfferImportView.swift in Sources */,
+				A00000000000000000000012 /* BrowserOfferSync.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -179,16 +215,16 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 4;
+				CURRENT_PROJECT_VERSION = 8;
 
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = Perkfolio/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = Perkfolio;
-				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "Perkfolio uses your location in Best Card to identify nearby restaurants and suggest a card for dining.";
+				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "Perkfolio uses your location to identify nearby places, compare card rewards, and provide arrival reminders you set.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
-				MARKETING_VERSION = 0.4.0;
+				MARKETING_VERSION = 0.7.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.perkfolio.walletprototype;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
@@ -202,16 +238,16 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 4;
+				CURRENT_PROJECT_VERSION = 8;
 
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = Perkfolio/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = Perkfolio;
-				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "Perkfolio uses your location in Best Card to identify nearby restaurants and suggest a card for dining.";
+				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "Perkfolio uses your location to identify nearby places, compare card rewards, and provide arrival reminders you set.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
-				MARKETING_VERSION = 0.4.0;
+				MARKETING_VERSION = 0.7.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.perkfolio.walletprototype;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
