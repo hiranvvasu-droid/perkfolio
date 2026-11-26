@@ -36,6 +36,7 @@ enum Issuer: String, CaseIterable, Identifiable, Codable {
         let text = SearchText.name(label)
         return self != .other && (text.contains(SearchText.name(name)) ||
             (self == .amex && text.contains("amex")) ||
+            (self == .bankOfAmerica && text.contains("bofa")) ||
             (self == .usBank && text.contains("us bank")) ||
             (self == .citi && text.contains("citibank")))
     }

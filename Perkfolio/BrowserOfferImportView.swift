@@ -21,8 +21,6 @@ struct BrowserOfferImportView: View {
         let packet: BrowserOfferSync.Packet?
     }
 
-    private var amexCards: [CardProduct] { cards.filter { Issuer.amex.matches($0.issuer) } }
-
     var body: some View {
         List {
             if let notice {
@@ -47,7 +45,7 @@ struct BrowserOfferImportView: View {
                     }
                     if busy { ProgressView() }
                 } header: { Text("Pair Chrome") } footer: {
-                    Text("Open Amex Offers in Chrome, run the Perkfolio extension, and send the batch. Keep this screen open while you transfer.")
+                    Text("Open Amex Offers or Bank of America Cash Back Deals in Chrome, scan with the Perkfolio extension, and send the batch. Keep this screen open while you transfer.")
                 }
                 Section {
                     Button("Import offer file", systemImage: "doc", action: { file = true }).disabled(busy)
@@ -76,30 +74,40 @@ struct BrowserOfferImportView: View {
 
     @ViewBuilder private func review(_ pending: OfferTransfer) -> some View {
         let batch = pending.batch
-        let detected = batch.product?.match(in: amexCards, issuer: batch.issuer)
+        let eligible = cards.filter { batch.issuer.matches($0.issuer) }
+        let detected = batch.product?.match(in: eligible, issuer: batch.issuer)
+        let tracksActivation = batch.tracksActivation(for: selectedCardID, in: eligible)
         Section {
             if let detected {
                 LabeledContent("Card detected", value: detected.shortName)
             } else if let product = batch.product {
-                Text("Amex showed \(product.name). Add that product to Your Cards or confirm the card to use.")
+                Text("\(batch.issuer.name) showed \(product.name). Add that product to Your Cards or confirm the card to use.")
+            } else if batch.issuer == .bankOfAmerica {
+                Text("Bank of America showed deals without naming one card. Check eligibility in Cash Back Deals and choose the card to use.")
             } else {
-                Text("Chrome couldn’t identify the selected product. Choose the Amex card for this batch.")
+                Text("Chrome couldn’t identify the selected card. Choose the American Express card for this batch.")
             }
-            if !amexCards.isEmpty {
+            if !eligible.isEmpty {
                 Picker("Assign to", selection: $selectedCardID) {
                     Text("Choose card").tag("")
-                    ForEach(amexCards) { Text($0.shortName).tag($0.id) }
+                    ForEach(eligible) { Text($0.shortName).tag($0.id) }
                 }
             } else {
-                Text("Add an American Express card to Your Cards to import this batch.")
+                Text("Add a card from \(batch.issuer.name) to Your Cards to import this batch.")
                     .foregroundStyle(.secondary)
             }
             let activated = batch.offers.filter(\.activated).count
             LabeledContent("Offers in this batch", value: batch.offers.count.formatted())
-            if activated > 0 { LabeledContent("Marked added by Amex", value: activated.formatted()) }
+            if activated > 0 && tracksActivation {
+                LabeledContent("Marked active by issuer", value: activated.formatted())
+            }
+            if batch.issuer == .bankOfAmerica && !tracksActivation {
+                Text("Confirm activation for this card with Bank of America after import.")
+                    .font(.footnote).foregroundStyle(.secondary)
+            }
             Button("Import \(batch.offers.count) offers", systemImage: "square.and.arrow.down") {
                 finish(pending)
-            }.disabled(busy || !amexCards.contains(where: { $0.id == selectedCardID }))
+            }.disabled(busy || !eligible.contains(where: { $0.id == selectedCardID }))
             Button("Back to transfer") { waiting = nil }.disabled(busy)
         } header: { Text("Review transfer") }
         Section("Offer preview") {
@@ -147,7 +155,7 @@ struct BrowserOfferImportView: View {
 
     private func prepare(_ batch: BrowserOfferBatch, packet: BrowserOfferSync.Packet?) {
         notice = nil
-        selectedCardID = batch.product?.match(in: amexCards, issuer: batch.issuer)?.id ?? ""
+        selectedCardID = batch.product?.match(in: cards, issuer: batch.issuer)?.id ?? ""
         waiting = OfferTransfer(batch: batch, packet: packet)
     }
 

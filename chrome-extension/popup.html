@@ -8,14 +8,14 @@
   <script type="module" src="popup.js"></script>
 </head>
 <body>
-  <header><h1>Perkfolio</h1><p>Import your Amex Offers</p></header>
+  <header><h1>Perkfolio</h1><p>Import Amex and Bank of America offers</p></header>
   <main>
     <ol>
-      <li>Sign in to Amex and open <strong>Offers → View All</strong> for one card.</li>
-      <li>Scan the page. Repeat on <strong>Added to Card</strong> if you want those offers too.</li>
+      <li>Sign in to your bank in Chrome. Open <strong>Amex Offers → View All</strong> or <strong>Bank of America → Rewards &amp; Deals → Cash Back Deals</strong>.</li>
+      <li>Scan the page with the deals list visible.</li>
       <li>In Perkfolio on iPhone, open <strong>Offers → Import from Chrome</strong> and copy its code.</li>
     </ol>
-    <button id="scan">Scan this Amex page</button>
+    <button id="scan">Scan this deals page</button>
     <p id="status" role="status" aria-live="polite"></p>
     <section id="preview" hidden>
       <details><summary id="summary">Offer preview</summary><ul id="offers"></ul></details>
