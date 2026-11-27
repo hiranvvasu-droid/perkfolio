@@ -18,20 +18,6 @@ enum Issuer: String, CaseIterable, Identifiable, Codable {
         }
     }
 
-    var website: URL? {
-        switch self {
-        case .amex: URL(string: "https://www.americanexpress.com/")
-        case .chase: URL(string: "https://www.chase.com/")
-        case .bankOfAmerica: URL(string: "https://www.bankofamerica.com/")
-        case .citi: URL(string: "https://www.citi.com/")
-        case .usBank: URL(string: "https://www.usbank.com/")
-        case .wellsFargo: URL(string: "https://www.wellsfargo.com/")
-        case .capitalOne: URL(string: "https://www.capitalone.com/")
-        case .discover: URL(string: "https://www.discover.com/")
-        case .other: nil
-        }
-    }
-
     func matches(_ label: String) -> Bool {
         let text = SearchText.name(label)
         return self != .other && (text.contains(SearchText.name(name)) ||
@@ -157,13 +143,15 @@ struct ArrivalReminder: Identifiable, Codable, Equatable {
 }
 
 enum DashboardSection: String, CaseIterable, Identifiable, Codable {
-    case summary, quickActions, importCards, activity, savings, nearby, favorites, discover, renewals, matching, expiring
+    case summary, quickActions
+    case chromeImports = "importCards"
+    case activity, savings, nearby, favorites, discover, renewals, matching, expiring
     var id: String { rawValue }
     var title: String {
         switch self {
         case .summary: "Wallet summary"
         case .quickActions: "Quick actions"
-        case .importCards: "Issuer imports"
+        case .chromeImports: "Chrome imports"
         case .activity: "Offer activity"
         case .savings: "Recorded savings"
         case .nearby: "Nearby places"
@@ -178,7 +166,7 @@ enum DashboardSection: String, CaseIterable, Identifiable, Codable {
 
 struct WalletTools: Codable, Equatable {
     var issuers: Set<Issuer> = []
-    var importedAt: [String: Date] = [:]
+    var lastChromeImportAt: Date?
     var offers: [SavedOffer] = []
     var plans: [String: CardPlan] = [:]
     var favorites: Set<SpendCategory> = []
@@ -188,6 +176,10 @@ struct WalletTools: Codable, Equatable {
 
     static func load(_ data: Data) -> Self {
         (try? JSONDecoder().decode(Self.self, from: data)) ?? Self()
+    }
+
+    var latestChromeImport: Date? {
+        lastChromeImportAt ?? offers.filter { $0.browserImportID != nil }.map(\.savedAt).max()
     }
 
     var redeemed: [SavedOffer] { offers.filter { $0.status == .redeemed } }

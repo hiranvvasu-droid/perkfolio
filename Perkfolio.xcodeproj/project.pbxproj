@@ -19,7 +19,6 @@
 		A0000000000000000000000C /* PerkNotifications.swift in Sources */ = {isa = PBXBuildFile; fileRef = B0000000000000000000000C /* PerkNotifications.swift */; };
 		A0000000000000000000000D /* OffersView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B0000000000000000000000D /* OffersView.swift */; };
 		A0000000000000000000000E /* CardPlanView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B0000000000000000000000E /* CardPlanView.swift */; };
-		A0000000000000000000000F /* BankImportView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B0000000000000000000000F /* BankImportView.swift */; };
 		A00000000000000000000010 /* WalletDashboard.swift in Sources */ = {isa = PBXBuildFile; fileRef = B00000000000000000000010 /* WalletDashboard.swift */; };
 		A00000000000000000000011 /* WalletSearch.swift in Sources */ = {isa = PBXBuildFile; fileRef = B00000000000000000000011 /* WalletSearch.swift */; };
 		A00000000000000000000012 /* BrowserOfferSync.swift in Sources */ = {isa = PBXBuildFile; fileRef = B00000000000000000000012 /* BrowserOfferSync.swift */; };
@@ -41,7 +40,6 @@
 		B0000000000000000000000C /* PerkNotifications.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PerkNotifications.swift; sourceTree = "<group>"; };
 		B0000000000000000000000D /* OffersView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OffersView.swift; sourceTree = "<group>"; };
 		B0000000000000000000000E /* CardPlanView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CardPlanView.swift; sourceTree = "<group>"; };
-		B0000000000000000000000F /* BankImportView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BankImportView.swift; sourceTree = "<group>"; };
 		B00000000000000000000010 /* WalletDashboard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WalletDashboard.swift; sourceTree = "<group>"; };
 		B00000000000000000000011 /* WalletSearch.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WalletSearch.swift; sourceTree = "<group>"; };
 		B00000000000000000000012 /* BrowserOfferSync.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BrowserOfferSync.swift; sourceTree = "<group>"; };
@@ -80,7 +78,6 @@
 				B0000000000000000000000C /* PerkNotifications.swift */,
 				B0000000000000000000000D /* OffersView.swift */,
 				B0000000000000000000000E /* CardPlanView.swift */,
-				B0000000000000000000000F /* BankImportView.swift */,
 				B00000000000000000000010 /* WalletDashboard.swift */,
 				B00000000000000000000011 /* WalletSearch.swift */,
 				B00000000000000000000012 /* BrowserOfferSync.swift */,
@@ -179,7 +176,6 @@
 				A0000000000000000000000C /* PerkNotifications.swift in Sources */,
 				A0000000000000000000000D /* OffersView.swift in Sources */,
 				A0000000000000000000000E /* CardPlanView.swift in Sources */,
-				A0000000000000000000000F /* BankImportView.swift in Sources */,
 				A00000000000000000000010 /* WalletDashboard.swift in Sources */,
 				A00000000000000000000011 /* WalletSearch.swift in Sources */,
 				A00000000000000000000013 /* BrowserOfferImportView.swift in Sources */,
@@ -215,7 +211,7 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 10;
+				CURRENT_PROJECT_VERSION = 11;
 
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = Perkfolio/Info.plist;
@@ -224,7 +220,7 @@
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
-				MARKETING_VERSION = 0.7.2;
+				MARKETING_VERSION = 0.7.3;
 				PRODUCT_BUNDLE_IDENTIFIER = com.perkfolio.walletprototype;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
@@ -238,7 +234,7 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 10;
+				CURRENT_PROJECT_VERSION = 11;
 
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = Perkfolio/Info.plist;
@@ -247,7 +243,7 @@
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
-				MARKETING_VERSION = 0.7.2;
+				MARKETING_VERSION = 0.7.3;
 				PRODUCT_BUNDLE_IDENTIFIER = com.perkfolio.walletprototype;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";

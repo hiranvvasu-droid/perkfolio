@@ -19,46 +19,66 @@ enum OfferFilter: String, CaseIterable, Identifiable {
 
 struct OffersView: View {
     let cards: [CardProduct]
-    @Binding var offers: [SavedOffer]
+    let offers: [SavedOffer]
     @Binding var filter: OfferFilter
     @Binding var editor: SavedOffer?
-    let importOffers: () -> Void
     let importFromChrome: () -> Void
+    let addCard: () -> Void
     @State private var query = ""
 
     var body: some View {
         List {
             Section {
-                Picker("Show", selection: $filter) {
-                    ForEach(OfferFilter.allCases) { Text($0.title).tag($0) }
-                }
-                Button("Import from Chrome", systemImage: "laptopcomputer", action: importFromChrome)
-                Button("Import screenshot or text", systemImage: "doc.viewfinder", action: importOffers)
+                importPanel
+                    .listRowInsets(EdgeInsets())
+                    .listRowBackground(Color.clear)
             }
-            Section("Saved offers") {
-                if visible.isEmpty {
-                    Text("No \(filter == .all ? "saved" : filter.title.lowercased()) offers.")
-                        .foregroundStyle(.secondary)
-                    if offers.isEmpty {
-                        Button("Save an offer", systemImage: "plus") { add() }
-                            .disabled(cards.isEmpty)
+            if !offers.isEmpty {
+                Section {
+                    Picker("Show", selection: $filter) {
+                        ForEach(OfferFilter.allCases) { Text($0.title).tag($0) }
                     }
-                }
-                ForEach(visible) { offer in
-                    Button { editor = offer } label: {
-                        OfferRow(offer: offer, card: cards.first { $0.id == offer.cardID }?.shortName)
+                    if visible.isEmpty {
+                        Text(query.isEmpty ? "No \(filter.title.lowercased()) offers." : "No offers match your search.")
+                            .foregroundStyle(.secondary)
                     }
+                    ForEach(visible) { offer in
+                        Button { editor = offer } label: {
+                            OfferRow(offer: offer, card: cards.first { $0.id == offer.cardID }?.shortName)
+                        }
+                    }
+                } header: {
+                    Text("Your offers")
                 }
             }
         }
         .searchable(text: $query, prompt: "Merchant, offer, or card")
         .perkList()
         .navigationTitle("Offers")
-        .toolbar {
-            ToolbarItem(placement: .primaryAction) {
-                Button("Add offer", systemImage: "plus", action: add).disabled(cards.isEmpty)
+    }
+
+    private var importPanel: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Image(systemName: "laptopcomputer.and.iphone")
+                .font(.title2.weight(.medium))
+                .foregroundStyle(Theme.accent)
+                .frame(width: 52, height: 52)
+                .background(Theme.accentSurface, in: .rect(cornerRadius: 15))
+                .accessibilityHidden(true)
+            Text("Offers from your bank")
+                .font(.system(.title2, design: .rounded, weight: .semibold))
+                .accessibilityAddTraits(.isHeader)
+            Text("Scan your bank’s offers with the Perkfolio extension in desktop Chrome, then send them here.")
+                .foregroundStyle(.secondary)
+            Button("Import from Chrome", systemImage: "arrow.down.circle", action: importFromChrome)
+                .buttonStyle(.borderedProminent)
+                .controlSize(.large)
+            if cards.isEmpty {
+                Button("Add a wallet card", systemImage: "plus", action: addCard)
+                    .font(.subheadline.weight(.medium))
             }
         }
+        .perkSurface(padding: 22)
     }
 
     private var visible: [SavedOffer] {
@@ -67,11 +87,6 @@ struct OffersView: View {
                 "\(offer.title) \(offer.merchant) \(offer.termsSummary) \(cards.first { $0.id == offer.cardID }?.name ?? "")")
         }
         .sorted { ($0.expiresOn ?? .distantFuture, $0.title) < ($1.expiresOn ?? .distantFuture, $1.title) }
-    }
-
-    private func add() {
-        guard let first = cards.first else { return }
-        editor = SavedOffer(cardID: first.id)
     }
 }
 
@@ -102,7 +117,6 @@ struct OfferRow: View {
 
 struct OfferEditor: View {
     let cards: [CardProduct]
-    let existing: Bool
     let save: (SavedOffer) -> Void
     let remove: (SavedOffer) -> Void
     @Environment(\.dismiss) private var dismiss
@@ -115,10 +129,9 @@ struct OfferEditor: View {
     @State private var saving = false
     @State private var message: String?
 
-    init(offer: SavedOffer, cards: [CardProduct], existing: Bool,
+    init(offer: SavedOffer, cards: [CardProduct],
          save: @escaping (SavedOffer) -> Void, remove: @escaping (SavedOffer) -> Void) {
         self.cards = cards
-        self.existing = existing
         self.save = save
         self.remove = remove
         _offer = State(initialValue: offer)
@@ -191,12 +204,10 @@ struct OfferEditor: View {
             } header: { Text("Tracking") } footer: {
                 Text("Activate the offer with the issuer first, then update its status here. Source: \(offer.source).")
             }
-            if existing {
-                Button("Delete offer", role: .destructive) { removePrompt = true }
-            }
+            Button("Delete offer", role: .destructive) { removePrompt = true }
         }
         .perkList()
-        .navigationTitle(existing ? "Offer details" : "Save offer")
+        .navigationTitle("Offer details")
         .toolbar {
             ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() }.disabled(saving) }
             ToolbarItem(placement: .confirmationAction) { Button("Save", action: commit).disabled(!valid || saving) }

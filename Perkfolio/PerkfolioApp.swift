@@ -94,8 +94,6 @@ struct WalletTabs: View {
     @State private var selection = 0
     @State private var sheet: Sheet?
     @State private var offerEditor: SavedOffer?
-    @State private var importedOffer: SavedOffer?
-    @State private var showImportCatalog = false
     @State private var offerFilter = OfferFilter.all
     @State private var category: SpendCategory?
     @State private var place: NearbyPlace?
@@ -108,12 +106,11 @@ struct WalletTabs: View {
     #endif
 
     private enum Sheet: Identifiable {
-        case add, bank(Bool), browserOffers, wizard, plan(CardProduct)
+        case add, browserOffers(cardID: String?), wizard, plan(CardProduct)
         var id: String {
             switch self {
             case .add: "add"
-            case .bank(let offers): "bank-\(offers)"
-            case .browserOffers: "browser-offers"
+            case .browserOffers(let cardID): "browser-offers-\(cardID ?? "all")"
             case .wizard: "wizard"
             case .plan(let card): "plan-\(card.id)"
             }
@@ -150,8 +147,8 @@ struct WalletTabs: View {
             .tag(1)
 
             NavigationStack {
-                OffersView(cards: ownedCards, offers: walletTools.offers, filter: $offerFilter, editor: $offerEditor,
-                           importOffers: { sheet = .bank(true) }, importFromChrome: { sheet = .browserOffers })
+                OffersView(cards: ownedCards, offers: toolState.offers, filter: $offerFilter, editor: $offerEditor,
+                           importFromChrome: { sheet = .browserOffers(cardID: nil) }, addCard: { sheet = .add })
                     .toolbar { searchButton }
             }
             .tabItem { Label("Offers", systemImage: "tag") }
@@ -163,10 +160,7 @@ struct WalletTabs: View {
                     .toolbar {
                         searchButton
                         ToolbarItem(placement: .primaryAction) {
-                            Menu("Add cards", systemImage: "plus") {
-                                Button("Add by name", systemImage: "magnifyingglass") { sheet = .add }
-                                Button("Import from issuer", systemImage: "square.and.arrow.down") { sheet = .bank(false) }
-                            }
+                            Button("Add cards", systemImage: "plus") { sheet = .add }
                         }
                     }
             }
@@ -190,16 +184,11 @@ struct WalletTabs: View {
             switch current {
             case .add:
                 NavigationStack { picker }
-            case .bank(let offers):
+            case .browserOffers(let cardID):
                 NavigationStack {
-                    BankImportView(cards: walletCatalog.cards, owned: wallet.cardIDs, tools: walletTools,
-                                   addCards: importCards, openCatalog: { showImportCatalog = true },
-                                   reviewOffer: { importedOffer = $0 }, startsWithOffer: offers)
-                        .sheet(item: $importedOffer) { item in offerSheet(item) }
-                        .sheet(isPresented: $showImportCatalog) { NavigationStack { picker } }
+                    BrowserOfferImportView(cards: ownedCards, preferredCardID: cardID,
+                                           commit: importBrowserBatch, viewOffers: { selection = 2 })
                 }
-            case .browserOffers:
-                NavigationStack { BrowserOfferImportView(cards: ownedCards, commit: importBrowserBatch) }
             case .wizard:
                 NavigationStack {
                     PurchaseWizard(initialCategory: category, amount: purchaseAmount) { next, amount in
@@ -238,8 +227,7 @@ struct WalletTabs: View {
 
     private func offerSheet(_ item: SavedOffer) -> some View {
         NavigationStack {
-            OfferEditor(offer: item, cards: ownedCards, existing: toolState.offers.contains { $0.id == item.id },
-                        save: saveOffer) { offer in
+            OfferEditor(offer: item, cards: ownedCards, save: saveOffer) { offer in
                 PerkNotifications.cancel("offer-\(offer.id)")
                 walletTools.wrappedValue.offers.removeAll { $0.id == offer.id }
             }
@@ -252,7 +240,8 @@ struct WalletTabs: View {
         let result = batch.merge(into: &updated.offers, cardID: cardID,
                                  trackActivation: batch.tracksActivation(for: cardID, in: ownedCards))
         let issuer = batch.issuer == .other ? Issuer.allCases.first { $0.matches(card.issuer) } ?? .other : batch.issuer
-        updated.importedAt[issuer.rawValue] = .now
+        if issuer != .other { updated.issuers.insert(issuer) }
+        updated.lastChromeImportAt = .now
         walletTools.wrappedValue = updated
         offerFilter = .all
         return result
@@ -260,22 +249,15 @@ struct WalletTabs: View {
 
     private func saveOffer(_ item: SavedOffer) {
         var updated = toolState
-        if let index = updated.offers.firstIndex(where: { $0.id == item.id }) {
-            updated.offers[index] = item
-        } else {
-            updated.offers.append(item)
-            if item.source.hasPrefix("Issuer import") {
-                let bank = Issuer.allCases.first { item.source.hasSuffix(" · " + $0.name) } ?? .other
-                updated.importedAt[bank.rawValue] = .now
-            }
-        }
+        guard let index = updated.offers.firstIndex(where: { $0.id == item.id }) else { return }
+        updated.offers[index] = item
         walletTools.wrappedValue = updated
     }
 
     private func route(_ route: WalletRoute) {
         switch route {
         case .addCards: sheet = .add
-        case .importCards: sheet = .bank(false)
+        case .importFromChrome: sheet = .browserOffers(cardID: nil)
         case .ai: selection = 4
         case .wizard: sheet = .wizard
         case .bestCard:
@@ -340,6 +322,7 @@ struct WalletTabs: View {
                            cardOffers: toolState.offers.filter { $0.cardID == card.id },
                            openPlan: { sheet = .plan(card) },
                            openOffer: { offerEditor = $0 },
+                           importOffers: { sheet = .browserOffers(cardID: card.id) },
                            toggleWallet: {
                                if wallet.cardIDs.contains(card.id) { remove(card) } else { add(card) }
                            })
@@ -390,12 +373,6 @@ struct WalletTabs: View {
         }
     }
     #endif
-
-    private func importCards(_ cards: [CardProduct]) {
-        var updated = wallet
-        updated.cardIDs.formUnion(cards.map(\.id))
-        persist(updated)
-    }
 
     private func add(_ card: CardProduct) {
         var updated = wallet
@@ -649,6 +626,7 @@ struct CardDetails: View {
     var cardOffers: [SavedOffer] = []
     var openPlan: (() -> Void)?
     var openOffer: ((SavedOffer) -> Void)?
+    var importOffers: (() -> Void)?
     let toggleWallet: () -> Void
     @State private var showRemove = false
     @State private var showEdit = false
@@ -672,8 +650,11 @@ struct CardDetails: View {
                     Text("\(currentCard.annualFeeLabel) · \(currentCard.program)")
                         .font(.subheadline).foregroundStyle(.secondary)
                 }
+                if isOwned {
+                    personalOffers
+                }
                 VStack(alignment: .leading, spacing: 16) {
-                    Text("Key benefits").font(.title2.bold())
+                    Text("Card benefits").font(.title2.bold())
                     ForEach(currentCard.benefits) { benefit in
                         VStack(alignment: .leading, spacing: 5) {
                             Text(benefit.title).font(.headline)
@@ -740,7 +721,7 @@ struct CardDetails: View {
                 }
                 if isOwned {
                     VStack(alignment: .leading, spacing: 16) {
-                        Text("Your benefits and tracking").font(.title2.bold())
+                        Text("Card tracking").font(.title2.bold())
                         if let renewal = plan?.renewal {
                             LabeledContent("Annual renewal", value: renewal.formatted(date: .abbreviated, time: .omitted))
                         }
@@ -753,12 +734,6 @@ struct CardDetails: View {
                         LabeledContent("Recorded savings", value: money(savings))
                         if let openPlan {
                             Button("Track renewal and welcome bonus", systemImage: "calendar", action: openPlan)
-                        }
-                        if let openOffer {
-                            ForEach(cardOffers) { offer in
-                                Button { openOffer(offer) } label: { OfferRow(offer: offer) }
-                            }
-                            Button("Save an offer", systemImage: "tag") { openOffer(SavedOffer(cardID: currentCard.id)) }
                         }
                     }
                     .perkSurface()
@@ -794,6 +769,27 @@ struct CardDetails: View {
                 }
             }
         }
+    }
+
+    private var personalOffers: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text("Your offers").font(.title2.bold())
+                .accessibilityAddTraits(.isHeader)
+            if cardOffers.isEmpty {
+                Text("Scan your bank’s offers with the Perkfolio Chrome extension to see them here.")
+                    .foregroundStyle(.secondary)
+            }
+            if let importOffers {
+                Button("Import from Chrome", systemImage: "laptopcomputer", action: importOffers)
+                    .buttonStyle(.bordered)
+            }
+            if let openOffer {
+                ForEach(cardOffers) { offer in
+                    Button { openOffer(offer) } label: { OfferRow(offer: offer) }
+                }
+            }
+        }
+        .perkSurface()
     }
 
     private func refresh() {

@@ -6,7 +6,9 @@ import UIKit
 
 struct BrowserOfferImportView: View {
     let cards: [CardProduct]
+    let preferredCardID: String?
     let commit: (BrowserOfferBatch, String) -> (added: Int, activated: Int)
+    let viewOffers: () -> Void
 
     @Environment(\.dismiss) private var dismiss
     @State private var session: BrowserOfferSync.Session?
@@ -15,6 +17,9 @@ struct BrowserOfferImportView: View {
     @State private var busy = false
     @State private var file = false
     @State private var notice: String?
+    @State private var importComplete = false
+    @State private var showConnection = false
+    @AppStorage(ChatConnection.serverPreference) private var server = ChatConnection.hostedServer
 
     private struct OfferTransfer {
         let batch: BrowserOfferBatch
@@ -24,39 +29,34 @@ struct BrowserOfferImportView: View {
     var body: some View {
         List {
             if let notice {
-                Section { Text(notice).foregroundStyle(.secondary) }
+                Section {
+                    Text(notice).foregroundStyle(.secondary)
+                    if importComplete {
+                        Button("View your offers", systemImage: "arrow.right") {
+                            viewOffers()
+                            dismiss()
+                        }
+                        .disabled(busy)
+                    }
+                }
             }
             if let waiting {
                 review(waiting)
             } else {
-                Section {
-                    if session == nil {
-                        Button("Create pairing code", systemImage: "link") { pair() }.disabled(busy)
-                    } else if let session {
-                        #if os(iOS)
-                        Button("Copy pairing code", systemImage: "doc.on.doc") {
-                            UIPasteboard.general.setItems([[UTType.plainText.identifier: session.code]],
-                                                         options: [.expirationDate: Date.now.addingTimeInterval(120)])
-                            notice = "Copied. Paste the code into the Perkfolio extension."
-                        }.disabled(busy)
-                        #endif
-                        ShareLink(item: session.code) { Label("Share pairing code", systemImage: "square.and.arrow.up") }
-                        Button("Receive offers", systemImage: "arrow.down.circle") { receive(session) }.disabled(busy)
-                    }
-                    if busy { ProgressView() }
-                } header: { Text("Pair Chrome") } footer: {
-                    Text("Open your bank’s offers page in Chrome, scan with the Perkfolio extension, and send the batch. Keep this screen open while you transfer.")
-                }
-                Section {
-                    Button("Import offer file", systemImage: "doc", action: { file = true }).disabled(busy)
-                } footer: {
-                    Text("Use a JSON offer file saved by the extension.")
+                chromeInstructions
+                transfer
+                Section("Saved extension file") {
+                    Button("Open a file from Chrome", systemImage: "doc", action: { file = true })
+                        .disabled(busy)
                 }
             }
         }
         .perkList()
         .navigationTitle("Import from Chrome")
         .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() }.disabled(busy) } }
+        .sheet(isPresented: $showConnection) {
+            NavigationStack { ChatSetupView(server: $server) }
+        }
         .fileImporter(isPresented: $file, allowedContentTypes: [.json]) { result in
             do {
                 let url = try result.get()
@@ -69,6 +69,52 @@ struct BrowserOfferImportView: View {
             } catch {
                 notice = "Couldn’t open this offer file. Save a new JSON file from the Perkfolio extension."
             }
+        }
+    }
+
+    private var chromeInstructions: some View {
+        Section("On your computer") {
+            VStack(alignment: .leading, spacing: 7) {
+                Label("Scan your bank’s offers", systemImage: "laptopcomputer")
+                    .font(.headline)
+                Text("Sign in to your bank in desktop Chrome and open its Offers or Deals page. In the Perkfolio extension, click Scan this deals page.")
+                    .font(.subheadline).foregroundStyle(.secondary)
+            }
+            .padding(.vertical, 8)
+        }
+    }
+
+    private var transfer: some View {
+        Section {
+            if let session {
+                #if os(iOS)
+                Button("Copy iPhone pairing code", systemImage: "doc.on.doc") {
+                    UIPasteboard.general.setItems([[UTType.plainText.identifier: session.code]],
+                                                 options: [.expirationDate: Date.now.addingTimeInterval(120)])
+                    notice = "Paste the code into the Perkfolio extension, then click Send to iPhone."
+                }
+                .disabled(busy)
+                #endif
+                ShareLink(item: session.code) { Label("Share pairing code to your computer", systemImage: "square.and.arrow.up") }
+                Button("Receive offers", systemImage: "arrow.down.circle") { receive(session) }
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.large)
+                    .disabled(busy)
+            } else if ChatConnection.browserPairingCode.isEmpty {
+                Button("Set up Perkfolio connection", systemImage: "link") { showConnection = true }
+            } else {
+                Button("Create iPhone pairing code", systemImage: "link") { pair() }
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.large)
+                    .disabled(busy)
+            }
+            if busy { ProgressView() }
+        } header: {
+            Text("On this iPhone")
+        } footer: {
+            Text(session == nil
+                 ? "Paste the pairing code into the extension to send the offers to this iPhone."
+                 : "After you click Send to iPhone in Chrome, tap Receive offers here and review the batch.")
         }
     }
 
@@ -131,6 +177,7 @@ struct BrowserOfferImportView: View {
     private func pair() {
         busy = true
         notice = nil
+        importComplete = false
         Task {
             defer { busy = false }
             do {
@@ -142,6 +189,7 @@ struct BrowserOfferImportView: View {
     private func receive(_ session: BrowserOfferSync.Session) {
         busy = true
         notice = nil
+        importComplete = false
         Task {
             defer { busy = false }
             do {
@@ -159,15 +207,29 @@ struct BrowserOfferImportView: View {
 
     private func prepare(_ batch: BrowserOfferBatch, packet: BrowserOfferSync.Packet?) {
         notice = nil
-        selectedCardID = batch.product?.match(in: cards, issuer: batch.issuer)?.id ?? ""
+        importComplete = false
+        let detected = batch.product?.match(in: cards, issuer: batch.issuer)?.id
+        let eligible = batch.eligibleCards(in: cards)
+        let preferred = batch.product == nil ? eligible.first { $0.id == preferredCardID }?.id : nil
+        selectedCardID = detected ?? preferred ?? ""
         waiting = OfferTransfer(batch: batch, packet: packet)
     }
 
     private func finish(_ pending: OfferTransfer) {
         let result = commit(pending.batch, selectedCardID)
         waiting = nil
-        let message = "Imported \(result.added) new offers and updated \(result.activated) to added."
+        let message: String
+        if result.added > 0 && result.activated > 0 {
+            message = "Imported \(result.added) new offers and marked \(result.activated) existing offers active."
+        } else if result.added > 0 {
+            message = result.added == 1 ? "Imported 1 offer." : "Imported \(result.added) offers."
+        } else if result.activated > 0 {
+            message = "Marked \(result.activated) existing offers active."
+        } else {
+            message = "These offers are already in your wallet."
+        }
         notice = message
+        importComplete = true
         if let packet = pending.packet, let session {
             busy = true
             Task {

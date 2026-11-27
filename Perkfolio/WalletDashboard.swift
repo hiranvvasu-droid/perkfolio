@@ -1,7 +1,7 @@
 import SwiftUI
 
 enum WalletRoute {
-    case addCards, importCards, ai, wizard, bestCard, offers(OfferFilter), category(SpendCategory), place(NearbyPlace)
+    case addCards, importFromChrome, ai, wizard, bestCard, offers(OfferFilter), category(SpendCategory), place(NearbyPlace)
     case offer(SavedOffer), plan(CardProduct)
 }
 
@@ -102,15 +102,14 @@ struct WalletDashboard: View {
                     if let error = nearby.message { Text(error).font(.caption).foregroundStyle(.secondary) }
                 }
             }
-        case .importCards:
+        case .chromeImports:
             panel(section.title) {
-                action("Import cards and offers", "square.and.arrow.down", .importCards)
-                if let latest = tools.importedAt.values.max() {
+                action("Import offers from Chrome", "laptopcomputer", .importFromChrome)
+                if let latest = tools.latestChromeImport {
                     LabeledContent("Last import", value: latest.formatted(date: .abbreviated, time: .omitted))
-                }
-                if !tools.issuers.isEmpty {
-                    Text(tools.issuers.map(\.name).sorted().joined(separator: " · "))
-                        .font(.caption).foregroundStyle(.secondary)
+                } else {
+                    Text("Send personalized offers from your bank’s deals page using the Perkfolio extension.")
+                        .font(.subheadline).foregroundStyle(.secondary)
                 }
             }
         case .activity:
