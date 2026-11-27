@@ -191,7 +191,7 @@ class ChatServer(ThreadingHTTPServer):
         self.requests = deque()
         self.lock = Lock()
         self.slots = BoundedSemaphore(2)
-        self.offer_relay = OfferRelay()
+        self.offer_relay = OfferRelay(self.token)
 
     def within_budget(self):
         with self.lock:

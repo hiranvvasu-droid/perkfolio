@@ -1,17 +1,29 @@
 import { portalFor, scanOffers } from "./scanner.js";
+import { scanBofADeals } from "./bofa-deals.js";
 import { issuerFor, scanUniversal } from "./universal.js";
-import { relay, sealBatch, sessionFromCode } from "./transfer.js";
+import { sealBatch, sessionFromCode } from "./transfer.js";
 
-const ui = Object.fromEntries(["scan", "scanSelection", "status", "preview", "summary", "offers", "code", "send", "save"]
+const ui = Object.fromEntries(["scan", "scanSelection", "status", "preview", "summary", "offers", "code", "send", "save",
+  "unlinked", "linked", "link", "forget"]
   .map(id => [id, document.getElementById(id)]));
 let batch = null;
+let linked = null;
+
+function showLink() {
+  ui.unlinked.hidden = Boolean(linked);
+  ui.linked.hidden = !linked;
+}
+chrome.storage.local.get("chromeLink").then(({chromeLink}) => {
+  linked = chromeLink ?? null;
+  showLink();
+}).catch(error => report(error.message));
 
 function report(text) {
   ui.status.textContent = text;
 }
 
 function lock(busy) {
-  for (const control of [ui.scan, ui.scanSelection, ui.send, ui.save]) control.disabled = busy;
+  for (const control of [ui.scan, ui.scanSelection, ui.send, ui.save, ui.link, ui.forget]) control.disabled = busy;
 }
 
 ui.scan.addEventListener("click", () => captureOffers(false));
@@ -21,6 +33,7 @@ async function captureOffers(selectionOnly) {
   lock(true);
   batch = null;
   ui.preview.hidden = true;
+  ui.send.hidden = true;
   try {
     const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
     const url = new URL(tab?.url || "about:blank");
@@ -29,6 +42,19 @@ async function captureOffers(selectionOnly) {
     }
     const portal = selectionOnly ? null : portalFor(url);
     const target = { tabId: tab.id };
+    if (!selectionOnly && url.hostname === "deals.merchant-rewards.com") {
+      report("Reading the deal tiles and carousel pages…");
+      const [entry] = await chrome.scripting.executeScript({ target, func: scanBofADeals, args: [url.origin] });
+      const results = entry?.result;
+      if (results?.offers?.length) {
+        batch = { version: 1, issuer: results.issuer, product: null, offers: results.offers };
+        if (batch.issuer === "other") batch.sourceHost = url.hostname;
+        showPreview(results.reachedEnd);
+        if (linked) await sendBatch();
+        return;
+      }
+      if (results?.error) throw new Error(results.error);
+    }
     if (portal) {
       report(`Reading ${portal.name}…`);
       const [entry] = await chrome.scripting.executeScript({ target, func: scanOffers, args: [portal.issuer, url.origin] });
@@ -36,6 +62,7 @@ async function captureOffers(selectionOnly) {
       if (result?.issuer === portal.issuer && result.offers?.length) {
         batch = { version: 1, issuer: result.issuer, product: result.product ?? null, offers: result.offers };
         showPreview(result.reachedEnd);
+        if (linked) await sendBatch();
         return;
       }
     }
@@ -48,6 +75,7 @@ async function captureOffers(selectionOnly) {
     }
     batch = { version: 1, issuer: issuerFor(url.hostname), product: null, sourceHost: url.hostname, offers: result.offers };
     showPreview(result.reachedEnd);
+    if (linked) await sendBatch();
   } catch (error) {
     report(error.message);
   } finally {
@@ -71,27 +99,59 @@ function showPreview(reachedEnd) {
   report(`${found} ${next}`);
 }
 
+async function sendBatch() {
+  if (!batch || !linked) return;
+  ui.send.hidden = true;
+  try {
+    const packet = await sealBatch(linked, batch);
+    report(`Sending ${batch.offers.length} offers to your iPhone…`);
+    const result = await chrome.runtime.sendMessage({ type: "submit", linkID: linked.id, packet });
+    if (result?.error || !result?.status) throw new Error(result?.error ?? "Couldn’t queue the offers.");
+    const count = batch.offers.length;
+    report(result.status === "saved"
+      ? `Queued ${count} offers. Chrome will retry automatically.`
+      : `Sent ${count} offers. Check Offers in Perkfolio on your iPhone.`);
+  } catch (error) {
+    ui.send.hidden = false;
+    report(error.message);
+  }
+}
+
 ui.send.addEventListener("click", async () => {
-  if (!batch) return;
+  lock(true);
+  try { await sendBatch(); } finally { lock(false); }
+});
+
+ui.link.addEventListener("click", async () => {
   lock(true);
   try {
-    const session = sessionFromCode(ui.code.value);
-    report("Encrypting and sending this batch…");
-    const packet = await sealBatch(session, batch);
-    const response = await fetch(`${relay}/offer-sync/${session.id}/push`, {
-      method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${session.token}` },
-      body: JSON.stringify(packet), credentials: "omit", cache: "no-store",
-      signal: AbortSignal.timeout(30_000)
-    });
-    if (!response.ok) {
-      const details = await response.json().catch(() => ({}));
-      if (response.status === 404 && details.error === "Endpoint not found.") {
-        throw new Error("Browser sync is not deployed on this server. You can save the offer file instead.");
-      }
-      throw new Error(details.error ?? "Perkfolio couldn’t receive the batch.");
+    if (!ui.code.value.trim().startsWith("PF2.")) {
+      throw new Error("Copy the current one-time link code from Perkfolio on your iPhone.");
     }
+    const link = sessionFromCode(ui.code.value);
+    const result = await chrome.runtime.sendMessage({ type: "link", link });
+    if (result?.error || result?.status !== "linked") throw new Error(result?.error ?? "Couldn’t link your iPhone.");
+    linked = link;
     ui.code.value = "";
-    report(`Sent ${batch.offers.length} offers. Open Perkfolio on iPhone and tap Receive offers.`);
+    showLink();
+    if (batch) await sendBatch();
+    else report("iPhone linked. New scans send automatically.");
+  } catch (error) {
+    report(error.message);
+  } finally {
+    lock(false);
+  }
+});
+
+ui.forget.addEventListener("click", async () => {
+  lock(true);
+  try {
+    const result = await chrome.runtime.sendMessage({ type: "forget" });
+    if (result?.error || result?.status !== "forgotten") throw new Error(result?.error ?? "Couldn’t forget this link.");
+    linked = null;
+    ui.send.hidden = true;
+    showLink();
+    report("iPhone link removed from Chrome.");
   } catch (error) {
     report(error.message);
   } finally {

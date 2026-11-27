@@ -4,9 +4,9 @@ Perkfolio is a native iPhone app for comparing the credit cards in your wallet a
 
 ## Import bank offers from Chrome
 
-Use the [Chrome extension setup guide](chrome-extension/README.md) to export offers from your bank’s signed-in deals page. Amex and Bank of America have dedicated readers. Universal scanning and selected-text import are available for other banks and credit unions. The iPhone app preselects the matching card when a dedicated reader identifies one product. Choose the card for other imports. Start in the **Offers** tab and tap **Import from Chrome**. Follow the in-app steps to pair, receive, and review the batch.
+Use the [Chrome extension setup guide](chrome-extension/README.md) to link your iPhone once in **Offers → Import from Chrome**. Later scans send automatically. The app receives them while open and assigns offers when it recognizes a single matching card. Confirm a card for account-wide offers.
 
-The relay keeps encrypted batches in memory for up to 30 minutes. Browser imports also work with a JSON file transferred directly to the iPhone. Imported offer summaries stay in the wallet and can be reviewed alongside other saved offers.
+Chrome can retry encrypted batches for up to 24 hours. The relay holds encrypted packets temporarily. A Chrome-exported offer file can also be transferred directly and opened on the iPhone.
 
 ## Nearby offers
 

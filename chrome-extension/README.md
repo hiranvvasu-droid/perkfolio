@@ -1,15 +1,17 @@
 # Perkfolio Offer Import for Chrome
 
-In desktop Chrome, open `chrome://extensions`, turn on Developer mode, select **Load unpacked**, and choose this folder.
+In desktop Chrome, open `chrome://extensions`, turn on Developer mode, select **Load unpacked**, and choose this folder. Select **Reload** there after updating an existing install.
 
-1. Sign in to your bank in Chrome.
-   - **American Express** — Open **Amex Offers → View All** for the selected card. Scan **Added to Card** separately if you want those offers too.
-   - **Bank of America** — Open **Rewards & Deals → Cash Back Deals → All Deals**. If the bank opens the deals site in a new tab, scan that tab. Scan **My Activated Deals** separately if needed.
-   - **Other banks or credit unions** — Open the offers or deals list in a signed-in HTTPS tab.
-2. Open **Perkfolio Offer Import** from Chrome's Extensions menu and choose **Scan this deals page**. Amex and Bank of America have dedicated readers. On other sites, the universal reader looks for visible offer names and terms and can scroll the list. Load separate pages yourself. If the automatic scan misses a layout, highlight the merchant names and their terms and choose **Scan selected offer text**.
-3. On the iPhone, open **Offers → Import from Chrome → Create pairing code**. Copy that code into the extension, then choose **Send to iPhone**.
-4. Tap **Receive offers** on the iPhone. Perkfolio preselects the card when a single product shown by the bank matches your wallet. For a shared Bank of America list or a universal scan, confirm eligibility in the bank portal and choose the card in Perkfolio. Review the batch and tap **Import**.
+## Link your iPhone once
 
-Pairing sessions last up to 30 minutes and may expire sooner if the relay restarts. Keep the iPhone import screen open until you receive the batch. If the relay is unavailable, select **Save offer file** in Chrome. AirDrop the JSON file or move it to iCloud Drive, then choose **Import offer file** on the iPhone. Only share the file with yourself, since it contains your offer summaries.
+Open **Offers → Import from Chrome → Link iPhone to Chrome** in Perkfolio. Copy the one-time link code, paste it into the Chrome extension, and choose **Link iPhone**. Use **Copy** with Universal Clipboard or **Share** privately to your own computer.
 
-The extension reads offers on the active tab when you choose **Scan**. Universal scans rely on visible page content and may need the text-selection fallback. Universal imports stay available until you confirm activation. Activate offers directly with your issuer. The extension requires no bank password or session token. Browser transfers are encrypted before upload. Perkfolio stores offer summaries in your wallet after you approve the batch.
+## Import bank offers
+
+1. Sign in to your bank in desktop Chrome and open its offers or deals page. For Bank of America, open **Rewards & Deals → Cash Back Deals** and switch to the deals tab. For Amex, open **Amex Offers → View All** for the selected card.
+2. From the Perkfolio toolbar button, choose **Scan this deals page**. Bank of America's partner reader captures the visible deal tiles and advances recognizable carousel controls. You can use **Scan selected offer text** on unfamiliar layouts.
+3. Open Perkfolio on your iPhone. Linked Chrome sends scans automatically. Perkfolio saves offers with a recognized single wallet card. Tap **Review Chrome offers** and choose an eligible card for account-wide batches.
+
+Chrome keeps encrypted batches for up to 24 hours so it can retry while running. The iPhone checks for waiting batches when Perkfolio is open. The relay stores encrypted packets temporarily. Activate offers directly with your issuer.
+
+For an offline transfer, choose **Save offer file** in Chrome. AirDrop the file to your iPhone or move it to iCloud Drive and choose **Open a file from Chrome** in Perkfolio. Keep the file and link code private. To stop syncing, choose **Disconnect Chrome** in Perkfolio and **Forget iPhone** in the extension.

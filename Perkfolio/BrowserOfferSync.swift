@@ -130,22 +130,36 @@ struct BrowserOfferBatch: Decodable {
 enum BrowserOfferSync {
     private static let relay = URL(string: "https://perkfolio-chat.onrender.com")!
 
-    struct Session {
+    struct Session: Codable, Equatable {
         let id: String
         let readToken: String
         let uploadToken: String
         let key: Data
 
-        var code: String { "PF1.\(id).\(uploadToken).\(BrowserOfferSync.base64URL(key))" }
+        var code: String { "PF2.\(id).\(uploadToken).\(BrowserOfferSync.base64URL(key))" }
     }
 
-    struct Packet: Decodable {
+    struct Packet: Decodable, Identifiable {
         let id: String
         let data: String
     }
 
+    struct Transfer: Identifiable {
+        let packet: Packet
+        let batch: BrowserOfferBatch
+        var id: String { packet.id }
+    }
+
+    private static let keychain: [String: Any] = [
+        kSecClass as String: kSecClassGenericPassword,
+        kSecAttrService as String: "com.perkfolio.browser-sync",
+        kSecAttrAccount as String: "chrome-link"
+    ]
+
     private struct Reply: Decodable {
         let packets: [Packet]?
+        let readToken: String?
+        let uploadToken: String?
         let error: String?
     }
 
@@ -163,32 +177,56 @@ enum BrowserOfferSync {
 
     static func start(pairingCode: String) async throws -> Session {
         guard !pairingCode.isEmpty else { throw Failure.pairing }
-        let session = Session(id: UUID().uuidString.replacingOccurrences(of: "-", with: "").lowercased(),
-                              readToken: base64URL(try randomBytes()),
-                              uploadToken: base64URL(try randomBytes()), key: try randomBytes())
-        _ = try await post("new", token: pairingCode, body: [
-            "id": session.id, "readHash": hash(session.readToken), "writeHash": hash(session.uploadToken)
-        ])
+        let id = UUID().uuidString.replacingOccurrences(of: "-", with: "").lowercased()
+        let keys = try await post("link", token: pairingCode, body: ["id": id])
+        guard let read = keys.readToken, let upload = keys.uploadToken,
+              read.count == 43, upload.count == 43 else { throw Failure.offline }
+        let session = Session(id: id, readToken: read, uploadToken: upload, key: try randomBytes())
+        let data = try JSONEncoder().encode(session)
+        let attributes = [kSecValueData as String: data]
+        let status = SecItemUpdate(keychain as CFDictionary, attributes as CFDictionary)
+        if status == errSecItemNotFound {
+            var entry = keychain
+            entry[kSecValueData as String] = data
+            entry[kSecAttrAccessible as String] = kSecAttrAccessibleWhenUnlockedThisDeviceOnly
+            guard SecItemAdd(entry as CFDictionary, nil) == errSecSuccess else { throw Failure.offline }
+        } else if status != errSecSuccess {
+            throw Failure.offline
+        }
         return session
     }
 
-    static func receive(_ session: Session) async throws -> [(packet: Packet, batch: BrowserOfferBatch)] {
-        let reply = try await post("\(session.id)/pull", token: session.readToken)
+    static func savedSession() -> Session? {
+        var query = keychain
+        query[kSecReturnData as String] = true
+        query[kSecMatchLimit as String] = kSecMatchLimitOne
+        var item: CFTypeRef?
+        guard SecItemCopyMatching(query as CFDictionary, &item) == errSecSuccess,
+              let data = item as? Data else { return nil }
+        return try? JSONDecoder().decode(Session.self, from: data)
+    }
+
+    static func clearSession() {
+        SecItemDelete(keychain as CFDictionary)
+    }
+
+    static func receive(_ session: Session) async throws -> [Transfer] {
+        let reply = try await post("linked/\(session.id)/pull", token: session.readToken)
         let packets = reply.packets ?? []
-        let decoded = packets.compactMap { packet -> (Packet, BrowserOfferBatch)? in
+        let decoded = packets.compactMap { packet -> Transfer? in
             guard let sealed = Data(base64Encoded: packet.data),
                   let box = try? AES.GCM.SealedBox(combined: sealed),
                   let batch = try? AES.GCM.open(box, using: SymmetricKey(data: session.key),
                                                 authenticating: Data(session.id.utf8)),
                   let decoded = try? BrowserOfferBatch.load(batch) else { return nil }
-            return (packet, decoded)
+            return Transfer(packet: packet, batch: decoded)
         }
         if !packets.isEmpty && decoded.isEmpty { throw Failure.invalidBatch }
         return decoded
     }
 
     static func acknowledge(_ session: Session, packet: Packet) async throws {
-        _ = try await post("\(session.id)/ack", token: session.readToken, body: ["id": packet.id])
+        _ = try await post("linked/\(session.id)/ack", token: session.readToken, body: ["id": packet.id])
     }
 
     static func hash(_ text: String) -> String {

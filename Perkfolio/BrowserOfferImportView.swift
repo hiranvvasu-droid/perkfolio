@@ -7,11 +7,14 @@ import UIKit
 struct BrowserOfferImportView: View {
     let cards: [CardProduct]
     let preferredCardID: String?
+    @Binding var session: BrowserOfferSync.Session?
+    let inbox: [BrowserOfferSync.Transfer]
+    let refreshInbox: () async -> String?
+    let acknowledge: (BrowserOfferSync.Packet) -> Void
     let commit: (BrowserOfferBatch, String) -> (added: Int, activated: Int)
     let viewOffers: () -> Void
 
     @Environment(\.dismiss) private var dismiss
-    @State private var session: BrowserOfferSync.Session?
     @State private var waiting: OfferTransfer?
     @State private var selectedCardID = ""
     @State private var busy = false
@@ -54,6 +57,11 @@ struct BrowserOfferImportView: View {
         .perkList()
         .navigationTitle("Import from Chrome")
         .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() }.disabled(busy) } }
+        .onChange(of: inbox.first?.id, initial: true) { _, _ in
+            if waiting == nil, let next = inbox.first {
+                prepare(next.batch, packet: next.packet)
+            }
+        }
         .sheet(isPresented: $showConnection) {
             NavigationStack { ChatSetupView(server: $server) }
         }
@@ -88,22 +96,25 @@ struct BrowserOfferImportView: View {
         Section {
             if let session {
                 #if os(iOS)
-                Button("Copy iPhone pairing code", systemImage: "doc.on.doc") {
+                Button("Copy one-time link code", systemImage: "doc.on.doc") {
                     UIPasteboard.general.setItems([[UTType.plainText.identifier: session.code]],
                                                  options: [.expirationDate: Date.now.addingTimeInterval(120)])
-                    notice = "Paste the code into the Perkfolio extension, then click Send to iPhone."
+                    notice = "Paste this code once into Link iPhone in Chrome. Later scans send automatically."
                 }
                 .disabled(busy)
                 #endif
-                ShareLink(item: session.code) { Label("Share pairing code to your computer", systemImage: "square.and.arrow.up") }
-                Button("Receive offers", systemImage: "arrow.down.circle") { receive(session) }
-                    .buttonStyle(.borderedProminent)
-                    .controlSize(.large)
+                ShareLink(item: session.code) { Label("Share link code to your computer", systemImage: "square.and.arrow.up") }
+                Button("Check now", systemImage: "arrow.clockwise", action: receive)
                     .disabled(busy)
+                Button("Disconnect Chrome", role: .destructive) {
+                    BrowserOfferSync.clearSession()
+                    self.session = nil
+                }
+                .disabled(busy)
             } else if ChatConnection.browserPairingCode.isEmpty {
                 Button("Set up Perkfolio connection", systemImage: "link") { showConnection = true }
             } else {
-                Button("Create iPhone pairing code", systemImage: "link") { pair() }
+                Button("Link iPhone to Chrome", systemImage: "link") { pair() }
                     .buttonStyle(.borderedProminent)
                     .controlSize(.large)
                     .disabled(busy)
@@ -113,8 +124,8 @@ struct BrowserOfferImportView: View {
             Text("On this iPhone")
         } footer: {
             Text(session == nil
-                 ? "Paste the pairing code into the extension to send the offers to this iPhone."
-                 : "After you click Send to iPhone in Chrome, tap Receive offers here and review the batch.")
+                 ? "Connect once so future scans can send to Perkfolio automatically."
+                 : "Chrome sends future scans automatically. Open Perkfolio to receive them.")
         }
     }
 
@@ -186,22 +197,14 @@ struct BrowserOfferImportView: View {
         }
     }
 
-    private func receive(_ session: BrowserOfferSync.Session) {
+    private func receive() {
         busy = true
         notice = nil
         importComplete = false
         Task {
             defer { busy = false }
-            do {
-                if let transfer = try await BrowserOfferSync.receive(session).first {
-                    prepare(transfer.batch, packet: transfer.packet)
-                } else {
-                    notice = "No transfers waiting. Send a batch from the extension first."
-                }
-            } catch {
-                notice = error.localizedDescription
-                if notice?.contains("expired") == true { self.session = nil }
-            }
+            let message = await refreshInbox()
+            if waiting == nil { notice = message }
         }
     }
 
@@ -230,13 +233,6 @@ struct BrowserOfferImportView: View {
         }
         notice = message
         importComplete = true
-        if let packet = pending.packet, let session {
-            busy = true
-            Task {
-                defer { busy = false }
-                do { try await BrowserOfferSync.acknowledge(session, packet: packet) }
-                catch { notice = message + " The transfer may still appear until it expires." }
-            }
-        }
+        if let packet = pending.packet { acknowledge(packet) }
     }
 }

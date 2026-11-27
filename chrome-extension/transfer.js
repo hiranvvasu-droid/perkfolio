@@ -15,9 +15,9 @@ function base64(bytes) {
 }
 
 export function sessionFromCode(raw) {
-  const [, id, token, key] = /^PF1\.([0-9a-f]{32})\.([A-Za-z0-9_-]{43})\.([A-Za-z0-9_-]{43})$/.exec(raw.trim()) ?? [];
+  const [, id, token, key] = /^PF[12]\.([0-9a-f]{32})\.([A-Za-z0-9_-]{43})\.([A-Za-z0-9_-]{43})$/.exec(raw.trim()) ?? [];
   if (!id || decodeURL(key).length !== 32) {
-    throw new Error("Paste the complete pairing code shown in Perkfolio on iPhone.");
+    throw new Error("Paste the complete link code shown in Perkfolio on iPhone.");
   }
   return { id, token, key };
 }

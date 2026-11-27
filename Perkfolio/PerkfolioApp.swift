@@ -97,6 +97,11 @@ struct WalletTabs: View {
     @State private var selection = 0
     @State private var sheet: Sheet?
     @State private var offerEditor: SavedOffer?
+    @State private var chromeSession = BrowserOfferSync.savedSession()
+    @State private var chromeInbox: [BrowserOfferSync.Transfer] = []
+    @State private var chromeNotice: String?
+    @State private var checkingChrome = false
+    @AppStorage("perkfolio.chrome.receivedPackets") private var receivedChromePackets = ""
     @State private var dismissedNearbyOffers: [String: Date] = [:]
     @State private var offerFilter = OfferFilter.all
     @State private var category: SpendCategory?
@@ -167,12 +172,13 @@ struct WalletTabs: View {
             NavigationStack {
                 OffersView(cards: walletCatalog.cards, hasWalletCards: !ownedCards.isEmpty, offers: toolState.offers,
                            locationEnabled: nearby.hasLocationPermission, showsNearbyOffers: $showsNearbyOffers,
-                           filter: $offerFilter, editor: $offerEditor,
+                           chromeInboxCount: chromeInbox.count, chromeNotice: chromeNotice, filter: $offerFilter, editor: $offerEditor,
                            importFromChrome: { sheet = .browserOffers(cardID: nil) }, addCard: { sheet = .add },
                            requestLocation: enableOfferLocation)
                     .toolbar { searchButton }
             }
             .tabItem { Label("Offers", systemImage: "tag") }
+            .badge(chromeInbox.count)
             .tag(2)
 
             NavigationStack {
@@ -211,14 +217,30 @@ struct WalletTabs: View {
         .onChange(of: shouldLocate, initial: true) { _, enabled in
             if enabled { nearby.start() } else { nearby.stop() }
         }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active && chromeSession == nil { chromeSession = BrowserOfferSync.savedSession() }
+        }
+        .onChange(of: chromeSession?.id) { _, _ in
+            chromeInbox = []
+            chromeNotice = nil
+        }
+        .task(id: scenePhase == .active ? chromeSession?.id : nil) {
+            guard scenePhase == .active, chromeSession != nil else { return }
+            while !Task.isCancelled {
+                _ = await refreshChromeInbox()
+                do { try await Task.sleep(for: .seconds(12)) }
+                catch { break }
+            }
+        }
         .sheet(item: $sheet) { current in
             switch current {
             case .add:
                 NavigationStack { picker }
             case .browserOffers(let cardID):
                 NavigationStack {
-                    BrowserOfferImportView(cards: ownedCards, preferredCardID: cardID,
-                                           commit: importBrowserBatch, viewOffers: { selection = 2 })
+                    BrowserOfferImportView(cards: ownedCards, preferredCardID: cardID, session: $chromeSession,
+                                           inbox: chromeInbox, refreshInbox: refreshChromeInbox, acknowledge: acceptChromePacket,
+                                           commit: { importBrowserBatch($0, cardID: $1) }, viewOffers: { selection = 2 })
                 }
             case .wizard:
                 NavigationStack {
@@ -281,7 +303,8 @@ struct WalletTabs: View {
         }
     }
 
-    private func importBrowserBatch(_ batch: BrowserOfferBatch, cardID: String) -> (added: Int, activated: Int) {
+    private func importBrowserBatch(_ batch: BrowserOfferBatch, cardID: String,
+                                    showAll: Bool = true) -> (added: Int, activated: Int) {
         guard let card = batch.eligibleCards(in: ownedCards).first(where: { $0.id == cardID }) else { return (0, 0) }
         var updated = toolState
         let result = batch.merge(into: &updated.offers, cardID: cardID,
@@ -290,8 +313,54 @@ struct WalletTabs: View {
         if issuer != .other { updated.issuers.insert(issuer) }
         updated.lastChromeImportAt = .now
         walletTools.wrappedValue = updated
-        offerFilter = .all
+        if showAll { offerFilter = .all }
         return result
+    }
+
+    private func refreshChromeInbox() async -> String? {
+        guard let chromeSession, !checkingChrome else { return nil }
+        checkingChrome = true
+        defer { checkingChrome = false }
+        do {
+            let transfers = try await BrowserOfferSync.receive(chromeSession)
+            guard !Task.isCancelled, self.chromeSession?.id == chromeSession.id else { return nil }
+            var review: [BrowserOfferSync.Transfer] = []
+            var added = 0
+            for transfer in transfers {
+                if hasReceived(transfer.id) {
+                    acknowledgeChromePacket(transfer.packet, session: chromeSession)
+                } else if let card = transfer.batch.product?.match(in: ownedCards, issuer: transfer.batch.issuer) {
+                    let result = importBrowserBatch(transfer.batch, cardID: card.id, showAll: false)
+                    added += result.added
+                    acceptChromePacket(transfer.packet)
+                } else {
+                    review.append(transfer)
+                }
+            }
+            chromeInbox = review
+            if added > 0 { chromeNotice = "Imported \(added) offers from Chrome." }
+            return transfers.isEmpty ? "No offers are waiting. Scans in linked Chrome send automatically." : chromeNotice
+        } catch {
+            return Task.isCancelled ? nil : error.localizedDescription
+        }
+    }
+
+    private func hasReceived(_ packetID: String) -> Bool {
+        receivedChromePackets.split(separator: ",").contains { $0 == packetID }
+    }
+
+    private func acceptChromePacket(_ packet: BrowserOfferSync.Packet) {
+        guard let chromeSession else { return }
+        if !hasReceived(packet.id) {
+            let recent = receivedChromePackets.split(separator: ",").suffix(255).map(String.init)
+            receivedChromePackets = (recent + [packet.id]).joined(separator: ",")
+        }
+        chromeInbox.removeAll { $0.id == packet.id }
+        acknowledgeChromePacket(packet, session: chromeSession)
+    }
+
+    private func acknowledgeChromePacket(_ packet: BrowserOfferSync.Packet, session: BrowserOfferSync.Session) {
+        Task { try? await BrowserOfferSync.acknowledge(session, packet: packet) }
     }
 
     private func saveOffer(_ item: SavedOffer) {

@@ -23,6 +23,8 @@ struct OffersView: View {
     let offers: [SavedOffer]
     let locationEnabled: Bool
     @Binding var showsNearbyOffers: Bool
+    let chromeInboxCount: Int
+    let chromeNotice: String?
     @Binding var filter: OfferFilter
     @Binding var editor: SavedOffer?
     let importFromChrome: () -> Void
@@ -87,7 +89,11 @@ struct OffersView: View {
                 .accessibilityAddTraits(.isHeader)
             Text("Scan your bank’s offers with the Perkfolio extension in desktop Chrome, then send them here.")
                 .foregroundStyle(.secondary)
-            Button("Import from Chrome", systemImage: "arrow.down.circle", action: importFromChrome)
+            if let chromeNotice {
+                Text(chromeNotice).font(.subheadline.weight(.medium)).foregroundStyle(Theme.accent)
+            }
+            Button(chromeInboxCount > 0 ? "Review Chrome offers (\(chromeInboxCount))" : "Import from Chrome",
+                   systemImage: "arrow.down.circle", action: importFromChrome)
                 .buttonStyle(.borderedProminent)
                 .controlSize(.large)
             if !hasWalletCards {
