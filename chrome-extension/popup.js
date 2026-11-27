@@ -1,7 +1,8 @@
 import { portalFor, scanOffers } from "./scanner.js";
+import { issuerFor, scanUniversal } from "./universal.js";
 import { relay, sealBatch, sessionFromCode } from "./transfer.js";
 
-const ui = Object.fromEntries(["scan", "status", "preview", "summary", "offers", "code", "send", "save"]
+const ui = Object.fromEntries(["scan", "scanSelection", "status", "preview", "summary", "offers", "code", "send", "save"]
   .map(id => [id, document.getElementById(id)]));
 let batch = null;
 
@@ -10,43 +11,65 @@ function report(text) {
 }
 
 function lock(busy) {
-  for (const control of [ui.scan, ui.send, ui.save]) control.disabled = busy;
+  for (const control of [ui.scan, ui.scanSelection, ui.send, ui.save]) control.disabled = busy;
 }
 
-ui.scan.addEventListener("click", async () => {
+ui.scan.addEventListener("click", () => captureOffers(false));
+ui.scanSelection.addEventListener("click", () => captureOffers(true));
+
+async function captureOffers(selectionOnly) {
   lock(true);
   batch = null;
   ui.preview.hidden = true;
   try {
     const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
     const url = new URL(tab?.url || "about:blank");
-    const portal = portalFor(url);
-    if (!portal) throw new Error("Open Amex Offers or Bank of America Cash Back Deals in this tab.");
-    report(`Reading ${portal.name} and opening additional pages…`);
-    const [entry] = await chrome.scripting.executeScript({
-      target: { tabId: tab.id }, func: scanOffers, args: [portal.issuer, url.origin]
-    });
-    if (!entry?.result || entry.result.error) throw new Error(entry?.result?.error ?? "The scan could not finish.");
-    const { issuer, offers, reachedEnd, product } = entry.result;
-    if (issuer !== portal.issuer) throw new Error("The bank changed during the scan. Open its deals page and try again.");
-    if (!offers.length) throw new Error(`No offer rows were recognized in ${portal.name}. Open the full deals list and try again.`);
-    batch = { version: 1, issuer, product: product ?? null, offers };
-    ui.summary.textContent = `Preview ${offers.length} offer${offers.length === 1 ? "" : "s"}`;
-    ui.offers.replaceChildren(...offers.map(offer => {
-      const row = document.createElement("li");
-      row.textContent = `${offer.merchant} — ${offer.terms}`;
-      return row;
-    }));
-    ui.preview.hidden = false;
-    const card = batch.product?.name ?? "Choose the card on your iPhone";
-    report(reachedEnd ? `${card}. Found ${offers.length} offers. Review before sending.` :
-      `${card}. Found ${offers.length} offers. Chrome couldn’t confirm it reached the end of the list.`);
+    if (url.protocol !== "https:" || !url.hostname.includes(".") || url.username || url.password) {
+      throw new Error("Open your bank’s offers page in an HTTPS tab first.");
+    }
+    const portal = selectionOnly ? null : portalFor(url);
+    const target = { tabId: tab.id };
+    if (portal) {
+      report(`Reading ${portal.name}…`);
+      const [entry] = await chrome.scripting.executeScript({ target, func: scanOffers, args: [portal.issuer, url.origin] });
+      const result = entry?.result;
+      if (result?.issuer === portal.issuer && result.offers?.length) {
+        batch = { version: 1, issuer: result.issuer, product: result.product ?? null, offers: result.offers };
+        showPreview(result.reachedEnd);
+        return;
+      }
+    }
+    report(selectionOnly ? "Reading the selected offer text…" : "Looking for offers on this page…");
+    const [entry] = await chrome.scripting.executeScript({ target, func: scanUniversal, args: [url.origin, selectionOnly] });
+    const result = entry?.result;
+    if (!result || result.error) throw new Error(result?.error ?? "The scan could not finish.");
+    if (!result.offers.length) {
+      throw new Error("No offers were recognized. Try highlighting their names and terms, then use Scan selected offer text.");
+    }
+    batch = { version: 1, issuer: issuerFor(url.hostname), product: null, sourceHost: url.hostname, offers: result.offers };
+    showPreview(result.reachedEnd);
   } catch (error) {
     report(error.message);
   } finally {
     lock(false);
   }
-});
+}
+
+function showPreview(reachedEnd) {
+  const { offers } = batch;
+  ui.summary.textContent = `Preview ${offers.length} offer${offers.length === 1 ? "" : "s"}`;
+  ui.offers.replaceChildren(...offers.map(offer => {
+    const row = document.createElement("li");
+    row.textContent = `${offer.merchant} — ${offer.terms}`;
+    return row;
+  }));
+  ui.preview.hidden = false;
+  const card = batch.product?.name ?? "Choose the card on your iPhone";
+  const found = `${card}. Found ${offers.length} offers.`;
+  const next = batch.sourceHost ? "Review the preview. If the bank has another page, open it and scan again." :
+    reachedEnd ? "Review before sending." : "Chrome couldn’t confirm it reached the end of the list.";
+  report(`${found} ${next}`);
+}
 
 ui.send.addEventListener("click", async () => {
   if (!batch) return;
@@ -81,7 +104,7 @@ ui.save.addEventListener("click", () => {
   const url = URL.createObjectURL(new Blob([JSON.stringify(batch)], { type: "application/json" }));
   const link = document.createElement("a");
   link.href = url;
-  link.download = batch.issuer === "amex" ? "perkfolio-amex-offers.json" : "perkfolio-bofa-deals.json";
+  link.download = "perkfolio-offers.json";
   link.click();
   setTimeout(() => URL.revokeObjectURL(url), 800);
   report("Offer file saved. AirDrop it to your iPhone or save it in iCloud Drive, then import it in Perkfolio.");

@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "Perkfolio Offer Import",
-  "description": "Send Amex Offers and Bank of America Cash Back Deals to Perkfolio.",
-  "version": "0.2.0",
+  "description": "Import visible offers from bank deals pages into Perkfolio.",
+  "version": "0.3.0",
   "minimum_chrome_version": "116",
   "permissions": ["activeTab", "scripting"],
   "host_permissions": ["https://perkfolio-chat.onrender.com/*"],

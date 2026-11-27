@@ -5,6 +5,7 @@ import Security
 struct BrowserOfferBatch: Decodable {
     let version: Int
     let issuer: Issuer
+    let sourceHost: String?
     let product: Product?
     let offers: [Entry]
 
@@ -55,21 +56,25 @@ struct BrowserOfferBatch: Decodable {
             return nil
         }
 
-        func offer(for cardID: String, issuer: Issuer, trackActivation: Bool) -> SavedOffer {
+        func offer(for cardID: String, issuer: Issuer, trackActivation: Bool, sourceHost: String? = nil) -> SavedOffer {
             let explicitUseBy = expires.range(of: #"^(?:redeem|use) by\b"#, options: [.regularExpression, .caseInsensitive]) != nil
-            let expiry = issuer == .amex || explicitUseBy ? expiryDate : nil
-            let details = issuer == .bankOfAmerica && !expires.isEmpty ? terms + "\n" + expires : terms
+            let dedicatedAmex = issuer == .amex && sourceHost == nil
+            let expiry = dedicatedAmex || explicitUseBy ? expiryDate : nil
+            let details = !dedicatedAmex && !expires.isEmpty ? terms + "\n" + expires : terms
+            let origin = sourceHost ?? issuer.name
             return SavedOffer(cardID: cardID, merchant: merchant, title: merchant, details: details,
                               status: trackActivation && activated ? .activated : .available,
                               kind: .termsOnly, expiresOn: expiry,
-                              source: "Chrome import · \(issuer.name)", browserImportID: identity)
+                              source: "Chrome import · \(origin)", browserImportID: identity)
         }
     }
 
     static func load(_ data: Data) throws -> Self {
         guard data.count <= 384_000 else { throw BrowserOfferSync.Failure.invalidBatch }
         let batch = try JSONDecoder().decode(Self.self, from: data)
-        guard batch.version == 1, [.amex, .bankOfAmerica].contains(batch.issuer), (1...500).contains(batch.offers.count),
+        let supportedSource = batch.sourceHost.map(Self.isValidHost) ?? [.amex, .bankOfAmerica].contains(batch.issuer)
+        guard batch.version == 1, supportedSource, batch.sourceHost == nil || batch.product == nil,
+              (1...500).contains(batch.offers.count),
               batch.product.map({ $0.id.range(of: #"^[a-z0-9-]{1,48}$"#, options: .regularExpression) != nil
                   && !$0.name.isEmpty && $0.name.count <= 120 }) ?? true,
               batch.offers.allSatisfy({
@@ -79,7 +84,18 @@ struct BrowserOfferBatch: Decodable {
         return batch
     }
 
+    private static func isValidHost(_ host: String) -> Bool {
+        guard host.count <= 253 else { return false }
+        return host.range(of: #"^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$"#,
+                          options: .regularExpression) != nil
+    }
+
+    func eligibleCards(in cards: [CardProduct]) -> [CardProduct] {
+        issuer == .other ? cards : cards.filter { issuer.matches($0.issuer) }
+    }
+
     func tracksActivation(for cardID: String, in cards: [CardProduct]) -> Bool {
+        guard sourceHost == nil else { return false }
         if issuer == .amex && product == nil { return true }
         return product?.match(in: cards, issuer: issuer)?.id == cardID
     }
@@ -91,7 +107,8 @@ struct BrowserOfferBatch: Decodable {
         var added = 0
         var activated = 0
         for entry in offers {
-            let offer = entry.offer(for: cardID, issuer: issuer, trackActivation: trackActivation)
+            let offer = entry.offer(for: cardID, issuer: issuer,
+                                    trackActivation: trackActivation && sourceHost == nil, sourceHost: sourceHost)
             if let index = indices[entry.identity] {
                 if existing[index].status == .available && offer.status == .activated {
                     existing[index].status = .activated

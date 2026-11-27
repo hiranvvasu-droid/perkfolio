@@ -45,7 +45,7 @@ struct BrowserOfferImportView: View {
                     }
                     if busy { ProgressView() }
                 } header: { Text("Pair Chrome") } footer: {
-                    Text("Open Amex Offers or Bank of America Cash Back Deals in Chrome, scan with the Perkfolio extension, and send the batch. Keep this screen open while you transfer.")
+                    Text("Open your bank’s offers page in Chrome, scan with the Perkfolio extension, and send the batch. Keep this screen open while you transfer.")
                 }
                 Section {
                     Button("Import offer file", systemImage: "doc", action: { file = true }).disabled(busy)
@@ -74,11 +74,14 @@ struct BrowserOfferImportView: View {
 
     @ViewBuilder private func review(_ pending: OfferTransfer) -> some View {
         let batch = pending.batch
-        let eligible = cards.filter { batch.issuer.matches($0.issuer) }
+        let eligible = batch.eligibleCards(in: cards)
         let detected = batch.product?.match(in: eligible, issuer: batch.issuer)
         let tracksActivation = batch.tracksActivation(for: selectedCardID, in: eligible)
         Section {
-            if let detected {
+            if let sourceHost = batch.sourceHost {
+                LabeledContent("Scanned from", value: sourceHost)
+                Text("Choose the card these offers belong to. Check activation with your bank.")
+            } else if let detected {
                 LabeledContent("Card detected", value: detected.shortName)
             } else if let product = batch.product {
                 Text("\(batch.issuer.name) showed \(product.name). Add that product to Your Cards or confirm the card to use.")
@@ -93,7 +96,8 @@ struct BrowserOfferImportView: View {
                     ForEach(eligible) { Text($0.shortName).tag($0.id) }
                 }
             } else {
-                Text("Add a card from \(batch.issuer.name) to Your Cards to import this batch.")
+                Text(batch.issuer == .other ? "Add a card to Your Cards to import this batch." :
+                     "Add a card from \(batch.issuer.name) to Your Cards to import this batch.")
                     .foregroundStyle(.secondary)
             }
             let activated = batch.offers.filter(\.activated).count
@@ -101,7 +105,7 @@ struct BrowserOfferImportView: View {
             if activated > 0 && tracksActivation {
                 LabeledContent("Marked active by issuer", value: activated.formatted())
             }
-            if batch.issuer == .bankOfAmerica && !tracksActivation {
+            if batch.sourceHost == nil && batch.issuer == .bankOfAmerica && !tracksActivation {
                 Text("Confirm activation for this card with Bank of America after import.")
                     .font(.footnote).foregroundStyle(.secondary)
             }

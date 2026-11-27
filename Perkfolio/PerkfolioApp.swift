@@ -247,11 +247,12 @@ struct WalletTabs: View {
     }
 
     private func importBrowserBatch(_ batch: BrowserOfferBatch, cardID: String) -> (added: Int, activated: Int) {
-        guard ownedCards.contains(where: { $0.id == cardID && batch.issuer.matches($0.issuer) }) else { return (0, 0) }
+        guard let card = batch.eligibleCards(in: ownedCards).first(where: { $0.id == cardID }) else { return (0, 0) }
         var updated = toolState
         let result = batch.merge(into: &updated.offers, cardID: cardID,
                                  trackActivation: batch.tracksActivation(for: cardID, in: ownedCards))
-        updated.importedAt[batch.issuer.rawValue] = .now
+        let issuer = batch.issuer == .other ? Issuer.allCases.first { $0.matches(card.issuer) } ?? .other : batch.issuer
+        updated.importedAt[issuer.rawValue] = .now
         walletTools.wrappedValue = updated
         offerFilter = .all
         return result
