@@ -32,6 +32,29 @@ export async function scanBofADeals(expectedOrigin) {
     return url.origin === entry.origin && /^\/offers\/\d+(?:\/|$)/i.test(url.pathname);
   }
 
+  function saveOffer(name, headline, badge, date = "") {
+    if (!name || name.length > 100 || !/\p{L}/u.test(name) || name.startsWith("[")) return;
+    const key = (name + "|" + headline).toLowerCase().replace(/\s+/g, " ");
+    if (offers.size >= 500 && !offers.has(key)) return;
+    const previous = offers.get(key);
+    const terms = badge ? clean(headline + " · " + badge) : previous?.terms ?? headline;
+    offers.set(key, { merchant: name, terms, expires: date || previous?.expires || "", activated: false });
+  }
+
+  function readAccessibleTile(node) {
+    const region = node.closest('[role="menubar"],[role="list"],[role="grid"]');
+    if (!region || !visible(node)) return;
+    const text = clean(node.getAttribute("aria-label") || node.innerText, 250);
+    const match = text.match(/^(?:(?:boosted|exclusive|new)\s+)*(.*?)\s+with\s+(.+?)(?:\s*,\s*Address\b.*)?$/i);
+    if (!match) return;
+    const headline = clean(match[1]);
+    if (!reward.test(headline) && !/^(?:save now|shop now|special offer)$/i.test(headline)) return;
+    const name = clean(match[2], 100);
+    const mode = label(region);
+    const badge = /online shopping/i.test(mode) ? "Online only" : "";
+    saveOffer(name, headline, badge);
+  }
+
   function readCard(node) {
     const lines = (node.innerText || "").split(/\r?\n/).map(line => clean(line)).filter(Boolean);
     if (!lines.length || lines.length > 22) return;
@@ -50,16 +73,14 @@ export async function scanBofADeals(expectedOrigin) {
     if (!name) return;
     const badge = lines.find(line => types.test(line)) ??
       Array.from(node.querySelectorAll('[aria-label],[title]')).filter(visible).map(label).find(text => types.test(text));
-    const terms = clean(badge ? headline + " · " + badge : headline);
     const date = lines.find(line => /^(?:expires?|ends?|redeem by|use by|activate by)\b.*\d/i.test(line)) ?? "";
-    const key = (name + "|" + headline).toLowerCase();
-    if (offers.size >= 500 && !offers.has(key)) return;
-    const previous = offers.get(key);
-    offers.set(key, { merchant: name, terms: badge ? terms : previous?.terms ?? terms,
-      expires: date || previous?.expires || "", activated: false });
+    saveOffer(name, headline, badge, date);
   }
 
   function capture() {
+    for (const tile of document.querySelectorAll('[role="menubar"] [aria-label],[role="list"] [aria-label],[role="grid"] [aria-label],[role="menuitem"]')) {
+      readAccessibleTile(tile);
+    }
     for (const link of document.querySelectorAll(offerAnchor)) {
       if (!dealLink(link) || !visible(link)) continue;
       for (let node = link, step = 0; node && step < 5; node = node.parentElement, step++) {
