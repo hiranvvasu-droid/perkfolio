@@ -24,8 +24,12 @@ struct WalletDashboard: View {
             .sorted { $0.date < $1.date }
     }
     private var nearbyOffers: [SavedOffer] {
-        guard let place = nearby.match, let category = place.category else { return [] }
-        return tools.active.filter { wallet.cardIDs.contains($0.cardID) && $0.matches(merchant: place.name, category: category) }
+        let venues = nearby.offerVenues
+        guard !venues.isEmpty else { return [] }
+        return tools.offers.filter { offer in
+            wallet.cardIDs.contains(offer.cardID) && offer.isNearbyCandidate()
+                && venues.contains { offer.matchesNearby(merchant: $0.name, category: $0.category) }
+        }.sortedForDisplay()
     }
     private var featured: [CardProduct] {
         let publicCards = catalog.cards.filter { $0.source != nil && !$0.isCustom }
@@ -172,7 +176,7 @@ struct WalletDashboard: View {
             }
         case .matching:
             panel(section.title) {
-                if nearbyOffers.isEmpty { Text("No activated offers match your current venue.").foregroundStyle(.secondary) }
+                if nearbyOffers.isEmpty { Text("No saved offers match a nearby business.").foregroundStyle(.secondary) }
                 ForEach(nearbyOffers.prefix(4)) { offer in offerLink(offer) }
             }
         case .expiring:

@@ -49,6 +49,7 @@ final class NearbyPlaces: NSObject, ObservableObject, @preconcurrency CLLocation
     @Published private(set) var isSearching = false
     @Published private(set) var message: String?
     @Published private(set) var coordinate: CLLocationCoordinate2D?
+    @Published private(set) var authorizationStatus: CLAuthorizationStatus = .notDetermined
 
     private let manager = CLLocationManager()
     private var isActive = false
@@ -60,9 +61,28 @@ final class NearbyPlaces: NSObject, ObservableObject, @preconcurrency CLLocation
 
     override init() {
         super.init()
+        authorizationStatus = manager.authorizationStatus
         manager.desiredAccuracy = kCLLocationAccuracyNearestTenMeters
         manager.distanceFilter = 25
         manager.delegate = self
+    }
+
+    var hasLocationPermission: Bool {
+        authorizationStatus == .authorizedWhenInUse || authorizationStatus == .authorizedAlways
+    }
+
+    var offerVenues: [NearbyOfferRecommendation.Venue] {
+        guard let fix = latestFix, abs(fix.timestamp.timeIntervalSinceNow) < 75 else { return [] }
+        return places.compactMap { place in
+            guard let name = place.item.name,
+                  NearbyOfferRecommendation.isClose(distance: place.meters, accuracy: fix.horizontalAccuracy) else { return nil }
+            return NearbyOfferRecommendation.Venue(id: place.id, name: name, category: place.category,
+                                                   distance: place.meters)
+        }
+    }
+
+    func requestOfferLocationPermission() {
+        if authorizationStatus == .notDetermined { manager.requestWhenInUseAuthorization() }
     }
 
     func start() {
@@ -95,6 +115,7 @@ final class NearbyPlaces: NSObject, ObservableObject, @preconcurrency CLLocation
     }
 
     func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
+        authorizationStatus = manager.authorizationStatus
         if isActive { updateAuthorization() }
     }
 
@@ -135,6 +156,8 @@ final class NearbyPlaces: NSObject, ObservableObject, @preconcurrency CLLocation
             isSearching = false
             match = nil
             places = []
+            latestFix = nil
+            coordinate = nil
             message = "Location access is off. You can enable it in Settings or choose a category."
         @unknown default:
             isSearching = false
@@ -148,7 +171,9 @@ final class NearbyPlaces: NSObject, ObservableObject, @preconcurrency CLLocation
         isSearching = true
         message = nil
         let points = MKLocalPointsOfInterestRequest(center: fix.coordinate, radius: 650)
-        points.pointOfInterestFilter = MKPointOfInterestFilter(including: [.restaurant, .cafe, .bakery, .gasStation, .foodMarket, .pharmacy, .hotel, .store, .movieTheater])
+        points.pointOfInterestFilter = MKPointOfInterestFilter(including: [.restaurant, .cafe, .bakery, .brewery, .gasStation, .foodMarket,
+                                                                            .pharmacy, .hotel, .store, .movieTheater, .museum,
+                                                                            .theater, .amusementPark, .fitnessCenter])
         let search = MKLocalSearch(request: points)
         request = search
         task = Task { [weak self] in

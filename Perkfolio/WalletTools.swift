@@ -103,6 +103,28 @@ struct SavedOffer: Codable, Identifiable, Equatable {
         return SearchText.containsPhrase(merchant, in: name)
     }
 
+    func isNearbyCandidate(on date: Date = .now) -> Bool {
+        guard status != .redeemed, !isExpired(on: date), !SearchText.name(merchant).isEmpty else { return false }
+        let terms = SearchText.name(details)
+        return terms.range(
+            of: #"\b(?:online|website|in app|app|delivery|shipping) only\b|\bonly (?:online|on (?:the|our) website|in (?:the|our) app)\b|\b(?:must (?:use|shop through) (?:the|this|our) link|redeem (?:through|via) (?:the|this|our) link)\b"#,
+            options: .regularExpression
+        ) == nil
+    }
+
+    func matchesNearby(merchant name: String, category venueCategory: SpendCategory?) -> Bool {
+        if let category, category != venueCategory && category != venueCategory?.fallback { return false }
+        // Place names may omit the merchant's leading article or apostrophes.
+        func merchantName(_ text: String) -> String {
+            let normalized = SearchText.name(text.replacingOccurrences(of: "['’]", with: "", options: .regularExpression))
+            return normalized.hasPrefix("the ") ? String(normalized.dropFirst(4)) : normalized
+        }
+        let saved = merchantName(merchant)
+        let found = merchantName(name)
+        guard saved.count >= 3 else { return false }
+        return SearchText.containsPhrase(saved, in: found)
+    }
+
     func estimate(at spend: Double) -> Double? {
         guard kind != .termsOnly, status == .activated, !isExpired(), spend.isFinite, spend > 0,
               minimumSpend.map({ spend >= $0 }) ?? true else { return nil }
@@ -199,6 +221,87 @@ struct WalletTools: Codable, Equatable {
             day = previous
         }
         return count
+    }
+}
+
+struct BankOfferGroup: Identifiable {
+    let bank: String
+    let offers: [SavedOffer]
+    var id: String { bank }
+
+    static func group(_ offers: [SavedOffer], cards: [CardProduct]) -> [Self] {
+        let owners = Dictionary(cards.map { ($0.id, $0.issuer) }, uniquingKeysWith: { first, _ in first })
+        let grouped = Dictionary(grouping: offers) { offer in
+            let displayName = owners[offer.cardID]
+            let bank = Issuer.allCases.first { $0.matches(displayName ?? offer.source) }
+            return bank?.name ?? displayName ?? "Other banks"
+        }
+        return grouped.map { Self(bank: $0.key, offers: $0.value.sortedForDisplay()) }
+            .sorted { $0.bank.localizedStandardCompare($1.bank) == .orderedAscending }
+    }
+}
+
+extension Array where Element == SavedOffer {
+    func sortedForDisplay() -> Self {
+        sorted { left, right in
+            (left.expiresOn ?? .distantFuture, left.title, left.id.uuidString)
+                < (right.expiresOn ?? .distantFuture, right.title, right.id.uuidString)
+        }
+    }
+}
+
+struct NearbyOfferRecommendation {
+    private static let radius = 100.0
+
+    let card: CardProduct
+    let offer: SavedOffer
+    let venue: Venue
+
+    struct Venue {
+        let id: String
+        let name: String
+        let category: SpendCategory?
+        let distance: Double
+    }
+
+    static func isClose(distance: Double, accuracy: Double) -> Bool {
+        (0...65).contains(accuracy) && (0...radius).contains(distance)
+    }
+
+    static func choose(venues: [Venue], catalog: CardCatalog, wallet: Wallet, offers: [SavedOffer],
+                       now: Date = .now) -> Self? {
+        let cards = Dictionary(catalog.cards.filter { wallet.cardIDs.contains($0.id) }.map { ($0.id, $0) },
+                               uniquingKeysWith: { first, _ in first })
+        let usable = offers.filter { cards[$0.cardID] != nil && $0.isNearbyCandidate(on: now) }
+        guard !usable.isEmpty else { return nil }
+
+        for venue in venues.sorted(by: { ($0.distance, $0.id) < ($1.distance, $1.id) }) {
+            guard (0...radius).contains(venue.distance) else { continue }
+            let matched = usable.filter { $0.matchesNearby(merchant: venue.name, category: venue.category) }
+            let active = matched.filter { $0.status == .activated }
+            let candidates = active.isEmpty ? matched : active
+            guard let first = candidates.first else { continue }
+
+            let ranks = catalog.rank(wallet: wallet.cardIDs, category: venue.category ?? .everyday,
+                                     pointValues: wallet.pointValues)
+            let baseScores = Dictionary(ranks.map { ($0.card.id, $0.score) }, uniquingKeysWith: { first, _ in first })
+            // Values with different thresholds or reward types depend on the purchase amount.
+            let comparable = first.kind != .termsOnly && candidates.allSatisfy {
+                $0.kind == first.kind && $0.minimumSpend == first.minimumSpend && $0.maxCredit == first.maxCredit
+            }
+            let picked = candidates.sorted { left, right in
+                if comparable && left.value != right.value { return left.value > right.value }
+                let leftScore = baseScores[left.cardID, default: 0]
+                let rightScore = baseScores[right.cardID, default: 0]
+                if leftScore != rightScore { return leftScore > rightScore }
+                return (left.expiresOn ?? .distantFuture, left.title, left.id.uuidString)
+                    < (right.expiresOn ?? .distantFuture, right.title, right.id.uuidString)
+            }.first
+            if let picked, let card = cards[picked.cardID] {
+                return Self(card: card, offer: picked, venue: venue)
+            }
+        }
+        return nil
     }
 }
 

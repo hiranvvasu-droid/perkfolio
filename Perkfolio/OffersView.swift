@@ -19,11 +19,15 @@ enum OfferFilter: String, CaseIterable, Identifiable {
 
 struct OffersView: View {
     let cards: [CardProduct]
+    let hasWalletCards: Bool
     let offers: [SavedOffer]
+    let locationEnabled: Bool
+    @Binding var showsNearbyOffers: Bool
     @Binding var filter: OfferFilter
     @Binding var editor: SavedOffer?
     let importFromChrome: () -> Void
     let addCard: () -> Void
+    let requestLocation: () -> Void
     @State private var query = ""
 
     var body: some View {
@@ -33,24 +37,37 @@ struct OffersView: View {
                     .listRowInsets(EdgeInsets())
                     .listRowBackground(Color.clear)
             }
+            Section {
+                Toggle("Nearby offer banners", systemImage: "location.circle", isOn: $showsNearbyOffers)
+                if showsNearbyOffers && !locationEnabled {
+                    Button("Allow location for offers", systemImage: "location", action: requestLocation)
+                }
+            } footer: {
+                if showsNearbyOffers {
+                    Text("See a card suggestion for matching offers while Perkfolio is open.")
+                }
+            }
             if !offers.isEmpty {
                 Section {
                     Picker("Show", selection: $filter) {
                         ForEach(OfferFilter.allCases) { Text($0.title).tag($0) }
                     }
-                    if visible.isEmpty {
+                    if groups.isEmpty {
                         Text(query.isEmpty ? "No \(filter.title.lowercased()) offers." : "No offers match your search.")
                             .foregroundStyle(.secondary)
                     }
-                    ForEach(visible) { offer in
-                        Button { editor = offer } label: {
-                            OfferRow(offer: offer, card: cards.first { $0.id == offer.cardID }?.shortName)
+                }
+                ForEach(groups) { group in
+                    Section(group.bank) {
+                        ForEach(group.offers) { offer in
+                            Button { editor = offer } label: {
+                                OfferRow(offer: offer, card: cardsByID[offer.cardID]?.shortName)
+                            }
                         }
                     }
-                } header: {
-                    Text("Your offers")
                 }
             }
+
         }
         .searchable(text: $query, prompt: "Merchant, offer, or card")
         .perkList()
@@ -73,7 +90,7 @@ struct OffersView: View {
             Button("Import from Chrome", systemImage: "arrow.down.circle", action: importFromChrome)
                 .buttonStyle(.borderedProminent)
                 .controlSize(.large)
-            if cards.isEmpty {
+            if !hasWalletCards {
                 Button("Add a wallet card", systemImage: "plus", action: addCard)
                     .font(.subheadline.weight(.medium))
             }
@@ -81,13 +98,20 @@ struct OffersView: View {
         .perkSurface(padding: 22)
     }
 
-    private var visible: [SavedOffer] {
-        offers.filter { offer in
-            filter.includes(offer) && SearchText.containsTerms(query, in:
-                "\(offer.title) \(offer.merchant) \(offer.termsSummary) \(cards.first { $0.id == offer.cardID }?.name ?? "")")
-        }
-        .sorted { ($0.expiresOn ?? .distantFuture, $0.title) < ($1.expiresOn ?? .distantFuture, $1.title) }
+    private var cardsByID: [String: CardProduct] {
+        Dictionary(cards.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
     }
+
+    private var groups: [BankOfferGroup] {
+        let owners = cardsByID
+        let matching = offers.filter { offer in
+            let card = owners[offer.cardID]
+            return filter.includes(offer) && SearchText.containsTerms(query, in:
+                "\(offer.title) \(offer.merchant) \(offer.termsSummary) \(card?.name ?? "") \(card?.issuer ?? "") \(offer.source)")
+        }
+        return BankOfferGroup.group(matching, cards: cards)
+    }
+
 }
 
 struct OfferRow: View {

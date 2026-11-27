@@ -1,4 +1,5 @@
 import SwiftUI
+import CoreLocation
 #if os(iOS)
 import UIKit
 #endif
@@ -89,11 +90,14 @@ struct WalletTabs: View {
     @AppStorage("perkfolio.wallet.v1") private var savedWallet = Data()
     @AppStorage(ChatConnection.serverPreference) private var server = ChatConnection.hostedServer
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.openURL) private var openURL
+    @AppStorage("perkfolio.showsNearbyOffers") private var showsNearbyOffers = true
     @AppStorage("perkfolio.wallet.tools.v1") private var savedTools = Data()
     @StateObject private var nearby = NearbyPlaces()
     @State private var selection = 0
     @State private var sheet: Sheet?
     @State private var offerEditor: SavedOffer?
+    @State private var dismissedNearbyOffers: [String: Date] = [:]
     @State private var offerFilter = OfferFilter.all
     @State private var category: SpendCategory?
     @State private var place: NearbyPlace?
@@ -125,7 +129,21 @@ struct WalletTabs: View {
         Binding(get: { toolState }, set: { if let data = try? JSONEncoder().encode($0) { savedTools = data } })
     }
     private var shouldLocate: Bool {
-        scenePhase == .active && (selection == 1 || toolState.autoPilot)
+        guard scenePhase == .active else { return false }
+        if selection == 1 || toolState.autoPilot { return true }
+        guard showsNearbyOffers, nearby.hasLocationPermission else { return false }
+        let ownedIDs = wallet.cardIDs
+        return toolState.offers.contains { ownedIDs.contains($0.cardID) && $0.isNearbyCandidate() }
+    }
+
+    private var nearbyOffer: NearbyOfferRecommendation? {
+        guard scenePhase == .active, showsNearbyOffers, nearby.hasLocationPermission,
+              sheet == nil, offerEditor == nil else { return nil }
+        let now = Date.now
+        let candidates = nearby.offerVenues.filter { (dismissedNearbyOffers[$0.id] ?? .distantPast) <= now }
+        guard !candidates.isEmpty else { return nil }
+        return NearbyOfferRecommendation.choose(venues: candidates, catalog: walletCatalog,
+                                                wallet: wallet, offers: toolState.offers, now: now)
     }
 
     var body: some View {
@@ -147,8 +165,11 @@ struct WalletTabs: View {
             .tag(1)
 
             NavigationStack {
-                OffersView(cards: ownedCards, offers: toolState.offers, filter: $offerFilter, editor: $offerEditor,
-                           importFromChrome: { sheet = .browserOffers(cardID: nil) }, addCard: { sheet = .add })
+                OffersView(cards: walletCatalog.cards, hasWalletCards: !ownedCards.isEmpty, offers: toolState.offers,
+                           locationEnabled: nearby.hasLocationPermission, showsNearbyOffers: $showsNearbyOffers,
+                           filter: $offerFilter, editor: $offerEditor,
+                           importFromChrome: { sheet = .browserOffers(cardID: nil) }, addCard: { sheet = .add },
+                           requestLocation: enableOfferLocation)
                     .toolbar { searchButton }
             }
             .tabItem { Label("Offers", systemImage: "tag") }
@@ -173,6 +194,16 @@ struct WalletTabs: View {
             }
             .tabItem { Label("Ask AI", systemImage: "sparkles") }
             .tag(4)
+        }
+        .safeAreaInset(edge: .top, spacing: 0) {
+            if let nearbyOffer {
+                NearbyOfferBanner(recommendation: nearbyOffer, open: {
+                    dismissNearbyOffer(nearbyOffer.venue.id)
+                    offerEditor = nearbyOffer.offer
+                }, close: {
+                    dismissNearbyOffer(nearbyOffer.venue.id)
+                })
+            }
         }
         #if DEBUG
         .onAppear(perform: applyWalletLaunchOverride)
@@ -207,6 +238,22 @@ struct WalletTabs: View {
             }
         }
         .sheet(item: $offerEditor) { item in offerSheet(item) }
+    }
+
+    private func enableOfferLocation() {
+        if nearby.authorizationStatus == .notDetermined {
+            nearby.requestOfferLocationPermission()
+        } else {
+            #if os(iOS)
+            if let settings = URL(string: UIApplication.openSettingsURLString) { openURL(settings) }
+            #endif
+        }
+    }
+
+    private func dismissNearbyOffer(_ venueID: String) {
+        let now = Date.now
+        dismissedNearbyOffers = dismissedNearbyOffers.filter { $0.value > now }
+        dismissedNearbyOffers[venueID] = now.addingTimeInterval(20 * 60)
     }
 
     private var searchButton: some ToolbarContent {
@@ -319,7 +366,7 @@ struct WalletTabs: View {
                            custom: wallet.customCards.first { $0.id == card.id },
                            editCustom: saveCustom, saveRefresh: saveIssuerCard,
                            plan: toolState.plans[card.id],
-                           cardOffers: toolState.offers.filter { $0.cardID == card.id },
+                           cardOffers: toolState.offers.filter { $0.cardID == card.id }.sortedForDisplay(),
                            openPlan: { sheet = .plan(card) },
                            openOffer: { offerEditor = $0 },
                            importOffers: { sheet = .browserOffers(cardID: card.id) },
@@ -615,6 +662,59 @@ struct CardPicker: View {
     }
 }
 
+private struct NearbyOfferBanner: View {
+    let recommendation: NearbyOfferRecommendation
+    let open: () -> Void
+    let close: () -> Void
+
+    var body: some View {
+        let offer = recommendation.offer
+        let card = recommendation.card.shortName
+        HStack(alignment: .top, spacing: 5) {
+            Button(action: open) {
+                HStack(alignment: .top, spacing: 12) {
+                    Image(systemName: "mappin.circle.fill")
+                        .font(.title3)
+                        .foregroundStyle(Theme.accent)
+                        .accessibilityHidden(true)
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(offer.status == .activated ? "Active offer nearby" : "Offer available nearby")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(Theme.accent)
+                        Text("Use \(card) at \(recommendation.venue.name)")
+                            .font(.subheadline.bold())
+                            .foregroundStyle(.primary)
+                        if offer.status == .available {
+                            Text("Check or activate with the issuer before paying.")
+                                .font(.caption).foregroundStyle(.secondary)
+                        }
+                        Text(offer.termsSummary)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(2)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .multilineTextAlignment(.leading)
+                .padding(.vertical, 6)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityHint("Opens the saved offer and its terms")
+
+            Button("Dismiss nearby offer", systemImage: "xmark", action: close)
+                .labelStyle(.iconOnly)
+                .font(.footnote.weight(.semibold))
+                .foregroundStyle(.secondary)
+                .frame(width: 44, height: 44)
+        }
+        .perkSurface(padding: 13, radius: 18)
+        .padding(.horizontal, 15)
+        .padding(.vertical, 7)
+        .background(Theme.page)
+    }
+}
+
 struct CardDetails: View {
     let card: CardProduct
     let isOwned: Bool
@@ -772,11 +872,13 @@ struct CardDetails: View {
     }
 
     private var personalOffers: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            Text("Your offers").font(.title2.bold())
+        let imported = cardOffers.filter { $0.browserImportID != nil }
+        let other = cardOffers.filter { $0.browserImportID == nil }
+        return VStack(alignment: .leading, spacing: 14) {
+            Text("Imported offers").font(.title2.bold())
                 .accessibilityAddTraits(.isHeader)
-            if cardOffers.isEmpty {
-                Text("Scan your bank’s offers with the Perkfolio Chrome extension to see them here.")
+            if imported.isEmpty {
+                Text("Offers you import from Chrome for this card will appear here.")
                     .foregroundStyle(.secondary)
             }
             if let importOffers {
@@ -784,8 +886,14 @@ struct CardDetails: View {
                     .buttonStyle(.bordered)
             }
             if let openOffer {
-                ForEach(cardOffers) { offer in
+                ForEach(imported) { offer in
                     Button { openOffer(offer) } label: { OfferRow(offer: offer) }
+                }
+                if !other.isEmpty {
+                    Text("Other saved offers").font(.headline).accessibilityAddTraits(.isHeader)
+                    ForEach(other) { offer in
+                        Button { openOffer(offer) } label: { OfferRow(offer: offer) }
+                    }
                 }
             }
         }
