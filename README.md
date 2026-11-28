@@ -2,6 +2,8 @@
 
 Perkfolio is a native iPhone app that compares the credit cards in your wallet, tracks card benefits, and imports your personalized bank offers through a desktop Chrome extension.
 
+See the [user guide](USER-GUIDE.md) for step-by-step navigation and troubleshooting.
+
 ## iPhone app
 
 ### Wallet and card benefits
@@ -30,7 +32,7 @@ Perkfolio is a native iPhone app that compares the credit cards in your wallet, 
 
 - Choose light, dark, or system appearance. Configure which dashboard sections appear, including wallet summary, shortcuts, imports, nearby places and offers, favorite categories, issuer links, renewals, and offers ending soon.
 - Search across cards, current offers, spending categories, and Apple Maps places.
-- Ask purchase questions in **Ask AI**. The chat uses the cards in your wallet, saved rates and point values, and relevant activated offer terms when they match the question. The hosted or local AI service requires a connection code. See the [AI and card lookup setup guide](AI-Setup.md).
+- Ask purchase questions in **Ask AI**. The chat uses the cards in your wallet, saved rates and point values. Turn on **Include relevant saved offers** to let it include activated offer terms that match the question. The hosted or local AI service requires a connection code. See the [AI and card lookup setup guide](AI-Setup.md).
 
 ## Desktop Chrome extension
 
