@@ -11,7 +11,7 @@ struct BrowserOfferImportView: View {
     let inbox: [BrowserOfferSync.Transfer]
     let refreshInbox: () async -> String?
     let acknowledge: (BrowserOfferSync.Packet) -> Void
-    let commit: (BrowserOfferBatch, String) -> (added: Int, activated: Int)
+    let commit: (BrowserOfferBatch, String) -> BrowserOfferBatch.ImportResult
     let viewOffers: () -> Void
 
     @Environment(\.dismiss) private var dismiss
@@ -221,17 +221,7 @@ struct BrowserOfferImportView: View {
     private func finish(_ pending: OfferTransfer) {
         let result = commit(pending.batch, selectedCardID)
         waiting = nil
-        let message: String
-        if result.added > 0 && result.activated > 0 {
-            message = "Imported \(result.added) new offers and marked \(result.activated) existing offers active."
-        } else if result.added > 0 {
-            message = result.added == 1 ? "Imported 1 offer." : "Imported \(result.added) offers."
-        } else if result.activated > 0 {
-            message = "Marked \(result.activated) existing offers active."
-        } else {
-            message = "These offers are already in your wallet."
-        }
-        notice = message
+        notice = result.summary
         importComplete = true
         if let packet = pending.packet { acknowledge(packet) }
     }

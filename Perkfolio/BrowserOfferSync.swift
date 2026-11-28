@@ -39,15 +39,25 @@ struct BrowserOfferBatch: Decodable {
             return BrowserOfferSync.hash(parts)
         }
 
-        private var expiryDate: Date? {
-            let match = expires.range(of: #"\b\d{1,2}/\d{1,2}/\d{2,4}\b|\b[A-Za-z]{3,9}\.? \d{1,2},? \d{4}\b"#,
-                                      options: .regularExpression)
-            guard let match else { return nil }
-            let dateText = String(expires[match]).replacingOccurrences(of: ".", with: "")
+        private static let activationLabel = #"^(?:(?:activate|enroll|add(?:\s+(?:offer|deal))?(?:\s+to\s+(?:your\s+)?card)?)\s+by|(?:activation|enrollment)\s+(?:deadline|expires(?:\s+on)?))\b"#
+        private static let expiryLabel = #"^(?:(?:redeem|use|purchase|shop)\s+by|valid\s+(?:through|thru|until)|(?:(?:this\s+)?(?:offer|deal)\s+)?(?:(?:expires?|ends?)(?:\s+on)?|expiration\s+date))\b"#
+
+        private func date(after label: Range<String.Index>?, in text: String) -> Date? {
+            let suffix = String(label.map { text[$0.upperBound...] } ?? text[...])
+                .trimmingCharacters(in: .whitespacesAndNewlines.union(CharacterSet(charactersIn: ":–—-")))
+            guard let match = suffix.range(
+                of: #"^(?:20\d{2}-\d{2}-\d{2}|\d{1,2}/\d{1,2}/(?:20\d{2}|\d{2})|[A-Za-z]{3,9}\.?\s+\d{1,2},?\s+20\d{2})\b"#,
+                options: .regularExpression
+            ) else { return nil }
+            let dateText = String(suffix[match]).replacingOccurrences(of: ".", with: "")
             let formatter = DateFormatter()
             formatter.locale = Locale(identifier: "en_US_POSIX")
             formatter.calendar = Calendar(identifier: .gregorian)
-            for pattern in ["M/d/yyyy", "M/d/yy", "MMM d, yyyy", "MMMM d, yyyy", "MMM d yyyy", "MMMM d yyyy"] {
+            formatter.isLenient = false
+            let numeric = dateText.split(separator: "/")
+            let patterns = numeric.count == 3 ? [numeric[2].count == 2 ? "M/d/yy" : "M/d/yyyy"] :
+                ["yyyy-MM-dd", "MMM d, yyyy", "MMMM d, yyyy", "MMM d yyyy", "MMMM d yyyy"]
+            for pattern in patterns {
                 formatter.dateFormat = pattern
                 if let value = formatter.date(from: dateText), (2020...2100).contains(
                     formatter.calendar.component(.year, from: value)
@@ -57,15 +67,45 @@ struct BrowserOfferBatch: Decodable {
         }
 
         func offer(for cardID: String, issuer: Issuer, trackActivation: Bool, sourceHost: String? = nil) -> SavedOffer {
-            let explicitUseBy = expires.range(of: #"^(?:redeem|use) by\b"#, options: [.regularExpression, .caseInsensitive]) != nil
-            let dedicatedAmex = issuer == .amex && sourceHost == nil
-            let expiry = dedicatedAmex || explicitUseBy ? expiryDate : nil
-            let details = !dedicatedAmex && !expires.isEmpty ? terms + "\n" + expires : terms
+            var useBy = Set<Date>()
+            var activateBy = Set<Date>()
+            var unparsed: [String] = []
+            for line in expires.split(whereSeparator: \.isNewline).map(String.init) {
+                let text = line.trimmingCharacters(in: .whitespaces)
+                let options: String.CompareOptions = [.regularExpression, .caseInsensitive]
+                if let label = text.range(of: Self.activationLabel, options: options),
+                   let value = date(after: label, in: text) {
+                    activateBy.insert(value)
+                } else if let label = text.range(of: Self.expiryLabel, options: options),
+                          let value = date(after: label, in: text) {
+                    useBy.insert(value)
+                } else if issuer == .amex, sourceHost == nil, let value = date(after: nil, in: text) {
+                    useBy.insert(value)
+                } else {
+                    unparsed.append(text)
+                }
+            }
             let origin = sourceHost ?? issuer.name
-            return SavedOffer(cardID: cardID, merchant: merchant, title: merchant, details: details,
+            return SavedOffer(cardID: cardID, merchant: merchant, title: merchant, details: ([terms] + unparsed).joined(separator: "\n"),
                               status: trackActivation && activated ? .activated : .available,
-                              kind: .termsOnly, expiresOn: expiry,
+                              kind: .termsOnly, expiresOn: useBy.count == 1 ? useBy.first : nil,
+                              activateBy: activateBy.count == 1 ? activateBy.first : nil,
                               source: "Chrome import · \(origin)", browserImportID: identity)
+        }
+    }
+
+    struct ImportResult {
+        var added = 0
+        var activated = 0
+        var datesUpdated = 0
+
+        var summary: String {
+            let updates = [
+                added == 0 ? nil : "Imported \(added) new \(added == 1 ? "offer" : "offers").",
+                activated == 0 ? nil : "Marked \(activated) \(activated == 1 ? "offer" : "offers") active.",
+                datesUpdated == 0 ? nil : "Updated dates on \(datesUpdated) \(datesUpdated == 1 ? "offer" : "offers")."
+            ].compactMap { $0 }
+            return updates.isEmpty ? "These offers are already in your wallet." : updates.joined(separator: " ")
         }
     }
 
@@ -100,30 +140,56 @@ struct BrowserOfferBatch: Decodable {
         return product?.match(in: cards, issuer: issuer)?.id == cardID
     }
 
-    func merge(into existing: inout [SavedOffer], cardID: String, trackActivation: Bool) -> (added: Int, activated: Int) {
+    func merge(into existing: inout [SavedOffer], cardID: String, trackActivation: Bool) -> ImportResult {
         var indices = Dictionary(existing.enumerated().compactMap { index, offer in
             offer.cardID == cardID ? offer.browserImportID.map { ($0, index) } : nil
         }, uniquingKeysWith: { first, _ in first })
-        var added = 0
-        var activated = 0
+        var result = ImportResult()
         for entry in offers {
             let offer = entry.offer(for: cardID, issuer: issuer,
                                     trackActivation: trackActivation && sourceHost == nil, sourceHost: sourceHost)
-            if let index = indices[entry.identity] {
+            if let index = indices[entry.identity] ?? matchingBankOfAmericaOffer(offer, in: existing) {
+                indices[entry.identity] = index
                 if existing[index].status == .available && offer.status == .activated {
                     existing[index].status = .activated
-                    activated += 1
+                    result.activated += 1
                 }
-                if existing[index].expiresOn == nil {
+                let updateExpiry = existing[index].expiresOn == nil && offer.expiresOn != nil
+                let updateActivation = existing[index].activateBy == nil && offer.activateBy != nil
+                if updateExpiry {
                     existing[index].expiresOn = offer.expiresOn
                 }
+                if updateActivation {
+                    existing[index].activateBy = offer.activateBy
+                }
+                if updateExpiry || updateActivation { result.datesUpdated += 1 }
             } else {
                 indices[entry.identity] = existing.count
                 existing.append(offer)
-                added += 1
+                result.added += 1
             }
         }
-        return (added, activated)
+        return result
+    }
+
+    private func matchingBankOfAmericaOffer(_ offer: SavedOffer, in existing: [SavedOffer]) -> Int? {
+        // The BofA deal grid can append a channel badge absent from the detail page.
+        guard issuer == .bankOfAmerica || sourceHost == "deals.merchant-rewards.com",
+              offer.expiresOn != nil || offer.activateBy != nil else { return nil }
+        func headline(_ details: String) -> String {
+            let firstLine = details.split(whereSeparator: \.isNewline).first ?? ""
+            return SearchText.name(String(firstLine.split(separator: "·").first ?? ""))
+        }
+        let reward = headline(offer.details)
+        guard reward.rangeOfCharacter(from: .decimalDigits) != nil else { return nil }
+        let merchant = SearchText.name(offer.merchant)
+        let candidates = existing.indices.filter { index in
+            let saved = existing[index]
+            return saved.cardID == offer.cardID && saved.browserImportID != nil &&
+                (saved.source == offer.source || ["Chrome import · Bank of America", "Chrome import · deals.merchant-rewards.com"].contains(saved.source)) &&
+                SearchText.name(saved.merchant) == merchant && headline(saved.details) == reward
+        }
+        return candidates.count == 1 ? candidates.first : nil
     }
 }
 

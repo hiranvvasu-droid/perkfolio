@@ -103,7 +103,7 @@ struct WalletTabs: View {
     @State private var checkingChrome = false
     @AppStorage("perkfolio.chrome.receivedPackets") private var receivedChromePackets = ""
     @State private var dismissedNearbyOffers: [String: Date] = [:]
-    @State private var offerFilter = OfferFilter.all
+    @State private var offerFilter = OfferFilter.current
     @State private var category: SpendCategory?
     @State private var place: NearbyPlace?
     @State private var purchaseAmount = ""
@@ -304,8 +304,8 @@ struct WalletTabs: View {
     }
 
     private func importBrowserBatch(_ batch: BrowserOfferBatch, cardID: String,
-                                    showAll: Bool = true) -> (added: Int, activated: Int) {
-        guard let card = batch.eligibleCards(in: ownedCards).first(where: { $0.id == cardID }) else { return (0, 0) }
+                                    showCurrent: Bool = true) -> BrowserOfferBatch.ImportResult {
+        guard let card = batch.eligibleCards(in: ownedCards).first(where: { $0.id == cardID }) else { return .init() }
         var updated = toolState
         let result = batch.merge(into: &updated.offers, cardID: cardID,
                                  trackActivation: batch.tracksActivation(for: cardID, in: ownedCards))
@@ -313,7 +313,7 @@ struct WalletTabs: View {
         if issuer != .other { updated.issuers.insert(issuer) }
         updated.lastChromeImportAt = .now
         walletTools.wrappedValue = updated
-        if showAll { offerFilter = .all }
+        if showCurrent { offerFilter = .current }
         return result
     }
 
@@ -325,20 +325,22 @@ struct WalletTabs: View {
             let transfers = try await BrowserOfferSync.receive(chromeSession)
             guard !Task.isCancelled, self.chromeSession?.id == chromeSession.id else { return nil }
             var review: [BrowserOfferSync.Transfer] = []
-            var added = 0
+            var imported = BrowserOfferBatch.ImportResult()
             for transfer in transfers {
                 if hasReceived(transfer.id) {
                     acknowledgeChromePacket(transfer.packet, session: chromeSession)
                 } else if let card = transfer.batch.product?.match(in: ownedCards, issuer: transfer.batch.issuer) {
-                    let result = importBrowserBatch(transfer.batch, cardID: card.id, showAll: false)
-                    added += result.added
+                    let result = importBrowserBatch(transfer.batch, cardID: card.id, showCurrent: false)
+                    imported.added += result.added
+                    imported.activated += result.activated
+                    imported.datesUpdated += result.datesUpdated
                     acceptChromePacket(transfer.packet)
                 } else {
                     review.append(transfer)
                 }
             }
             chromeInbox = review
-            if added > 0 { chromeNotice = "Imported \(added) offers from Chrome." }
+            if imported.added + imported.activated + imported.datesUpdated > 0 { chromeNotice = imported.summary }
             return transfers.isEmpty ? "No offers are waiting. Scans in linked Chrome send automatically." : chromeNotice
         } catch {
             return Task.isCancelled ? nil : error.localizedDescription
@@ -941,13 +943,16 @@ struct CardDetails: View {
     }
 
     private var personalOffers: some View {
-        let imported = cardOffers.filter { $0.browserImportID != nil }
-        let other = cardOffers.filter { $0.browserImportID == nil }
+        let current = cardOffers.filter(\.isCurrent)
+        let imported = current.filter { $0.browserImportID != nil }
+        let other = current.filter { $0.browserImportID == nil }
+        let expired = cardOffers.filter { $0.status != .redeemed && $0.isExpired() }
+        let redeemed = cardOffers.filter { $0.status == .redeemed }
         return VStack(alignment: .leading, spacing: 14) {
             Text("Imported offers").font(.title2.bold())
                 .accessibilityAddTraits(.isHeader)
             if imported.isEmpty {
-                Text("Offers you import from Chrome for this card will appear here.")
+                Text("Current Chrome offers for this card will appear here.")
                     .foregroundStyle(.secondary)
             }
             if let importOffers {
@@ -962,6 +967,20 @@ struct CardDetails: View {
                     Text("Other saved offers").font(.headline).accessibilityAddTraits(.isHeader)
                     ForEach(other) { offer in
                         Button { openOffer(offer) } label: { OfferRow(offer: offer) }
+                    }
+                }
+                if !expired.isEmpty {
+                    DisclosureGroup("Expired offers (\(expired.count))") {
+                        ForEach(expired) { offer in
+                            Button { openOffer(offer) } label: { OfferRow(offer: offer) }
+                        }
+                    }
+                }
+                if !redeemed.isEmpty {
+                    DisclosureGroup("Redeemed offers (\(redeemed.count))") {
+                        ForEach(redeemed) { offer in
+                            Button { openOffer(offer) } label: { OfferRow(offer: offer) }
+                        }
                     }
                 }
             }

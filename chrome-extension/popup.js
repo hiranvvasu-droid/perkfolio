@@ -1,5 +1,6 @@
 import { portalFor, scanOffers } from "./scanner.js";
 import { scanBofADeals } from "./bofa-deals.js";
+import { deadlinePattern } from "./deadline-pattern.js";
 import { issuerFor, scanUniversal } from "./universal.js";
 import { sealBatch, sessionFromCode } from "./transfer.js";
 
@@ -44,7 +45,7 @@ async function captureOffers(selectionOnly) {
     const target = { tabId: tab.id };
     if (!selectionOnly && url.hostname === "deals.merchant-rewards.com") {
       report("Reading the deal tiles and carousel pages…");
-      const [entry] = await chrome.scripting.executeScript({ target, func: scanBofADeals, args: [url.origin] });
+      const [entry] = await chrome.scripting.executeScript({ target, func: scanBofADeals, args: [url.origin, deadlinePattern] });
       const results = entry?.result;
       if (results?.offers?.length) {
         batch = { version: 1, issuer: results.issuer, product: null, offers: results.offers };
@@ -57,7 +58,7 @@ async function captureOffers(selectionOnly) {
     }
     if (portal) {
       report(`Reading ${portal.name}…`);
-      const [entry] = await chrome.scripting.executeScript({ target, func: scanOffers, args: [portal.issuer, url.origin] });
+      const [entry] = await chrome.scripting.executeScript({ target, func: scanOffers, args: [portal.issuer, url.origin, deadlinePattern] });
       const result = entry?.result;
       if (result?.issuer === portal.issuer && result.offers?.length) {
         batch = { version: 1, issuer: result.issuer, product: result.product ?? null, offers: result.offers };
@@ -67,7 +68,7 @@ async function captureOffers(selectionOnly) {
       }
     }
     report(selectionOnly ? "Reading the selected offer text…" : "Looking for offers on this page…");
-    const [entry] = await chrome.scripting.executeScript({ target, func: scanUniversal, args: [url.origin, selectionOnly] });
+    const [entry] = await chrome.scripting.executeScript({ target, func: scanUniversal, args: [url.origin, selectionOnly, deadlinePattern] });
     const result = entry?.result;
     if (!result || result.error) throw new Error(result?.error ?? "The scan could not finish.");
     if (!result.offers.length) {
@@ -85,15 +86,16 @@ async function captureOffers(selectionOnly) {
 
 function showPreview(reachedEnd) {
   const { offers } = batch;
-  ui.summary.textContent = `Preview ${offers.length} offer${offers.length === 1 ? "" : "s"}`;
+  const dated = offers.filter(offer => offer.expires).length;
+  ui.summary.textContent = `${offers.length} offer${offers.length === 1 ? "" : "s"} · ${dated} with dates`;
   ui.offers.replaceChildren(...offers.map(offer => {
     const row = document.createElement("li");
-    row.textContent = `${offer.merchant} — ${offer.terms}`;
+    row.textContent = [offer.merchant, offer.terms, ...offer.expires.split("\n")].filter(Boolean).join(" · ");
     return row;
   }));
   ui.preview.hidden = false;
   const card = batch.product?.name ?? "Choose the card on your iPhone";
-  const found = `${card}. Found ${offers.length} offers.`;
+  const found = `${card}. Found ${offers.length} offers, ${dated} with dates.`;
   const next = batch.sourceHost ? "Review the preview. If the bank has another page, open it and scan again." :
     reachedEnd ? "Review before sending." : "Chrome couldn’t confirm it reached the end of the list.";
   report(`${found} ${next}`);

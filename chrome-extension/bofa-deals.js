@@ -1,5 +1,5 @@
 // Bank of America's partner portal renders icon-only actions beside the deal cards.
-export async function scanBofADeals(expectedOrigin) {
+export async function scanBofADeals(expectedOrigin, deadlinePattern) {
   const entry = new URL(location.href);
   if (entry.hostname !== "deals.merchant-rewards.com" || entry.origin !== expectedOrigin ||
       document.querySelector('input[type="password"],input[autocomplete="one-time-code"]')) return null;
@@ -18,6 +18,7 @@ export async function scanBofADeals(expectedOrigin) {
   // This partner serves several programs. The app asks for a card if issuer branding is unavailable.
   const issuer = knownBank ? "bankOfAmerica" : "other";
   const offers = new Map();
+  const deadlineLabel = new RegExp(deadlinePattern, "gi");
   const reward = /(?:\$\s*\d[\d,.]*|\d+(?:[.,]\d+)?\s*%)\s*(?:cash\s*back|back|off|statement credit)\b/i;
   const ignored = /^(?:boosted|exclusive|new|featured|add|added|activate|activated|shop now|view deal|view details|cash back|learn more|\+|↗)\b.*$/i;
   const offerAnchor = 'a[href*="/offers/"]';
@@ -32,13 +33,28 @@ export async function scanBofADeals(expectedOrigin) {
     return url.origin === entry.origin && /^\/offers\/\d+(?:\/|$)/i.test(url.pathname);
   }
 
-  function saveOffer(name, headline, badge, date = "") {
+  function readDates(node) {
+    const sources = [clean(node.innerText, 10_000), label(node),
+      ...Array.from(node.querySelectorAll("[aria-label],[title],time[datetime]")).filter(visible).flatMap(element => {
+        const caption = label(element);
+        const date = element.getAttribute("datetime")?.match(/^20\d{2}-\d{2}-\d{2}/)?.[0];
+        if (!date) return [caption];
+        const before = element.previousElementSibling?.innerText ??
+          (element.parentElement?.innerText ?? "").split(element.innerText)[0];
+        return [caption, clean(before || caption, 50) + " " + date];
+      })];
+    return [...new Set(sources.flatMap(source => Array.from(source.matchAll(deadlineLabel),
+      match => match[1] + " " + match[2])))].slice(0, 4).join("\n");
+  }
+
+  function saveOffer(name, headline, badge, dates) {
     if (!name || name.length > 100 || !/\p{L}/u.test(name) || name.startsWith("[")) return;
     const key = (name + "|" + headline).toLowerCase().replace(/\s+/g, " ");
     if (offers.size >= 500 && !offers.has(key)) return;
     const previous = offers.get(key);
     const terms = badge ? clean(headline + " · " + badge) : previous?.terms ?? headline;
-    offers.set(key, { merchant: name, terms, expires: date || previous?.expires || "", activated: false });
+    const expires = [...new Set([dates, previous?.expires].filter(Boolean).join("\n").split("\n"))].slice(0, 4).join("\n");
+    offers.set(key, { merchant: name, terms, expires, activated: false });
   }
 
   function readAccessibleTile(node) {
@@ -49,32 +65,43 @@ export async function scanBofADeals(expectedOrigin) {
     if (!match) return;
     const headline = clean(match[1]);
     if (!reward.test(headline) && !/^(?:save now|shop now|special offer)$/i.test(headline)) return;
-    const name = clean(match[2], 100);
+    const name = clean(match[2].split(new RegExp(deadlinePattern, "i"))[0].replace(/[,.·\s]+$/, ""), 100);
     const mode = label(region);
     const badge = /online shopping/i.test(mode) ? "Online only" : "";
-    saveOffer(name, headline, badge);
+    const tile = node.closest('[role="menuitem"],[role="listitem"],[role="gridcell"],[data-offer-id]') ?? node;
+    saveOffer(name, headline, badge, readDates(tile));
   }
 
-  function readCard(node) {
+  function readCard(node, detail = false) {
     const lines = (node.innerText || "").split(/\r?\n/).map(line => clean(line)).filter(Boolean);
-    if (!lines.length || lines.length > 22) return;
+    if (!lines.length || (!detail && lines.length > 22)) return false;
     const fragments = Array.from(node.querySelectorAll('p,span,div,strong,b')).filter(element =>
       element.childElementCount === 0 && visible(element)).map(element => clean(element.innerText)).filter(Boolean);
     const headline = fragments.find(line => reward.test(line)) ?? lines.find(line => reward.test(line));
-    if (!headline) return;
+    if (!headline) return false;
     const name = [
-      ...Array.from(node.querySelectorAll('h2,h3,h4,h5,[role="heading"]')).filter(visible).map(label),
+      ...Array.from(node.querySelectorAll(detail ? 'h1,h2,[role="heading"]' : 'h2,h3,h4,h5,[role="heading"]'))
+        .filter(visible).map(label),
       ...fragments.slice(0, fragments.indexOf(headline)),
       ...lines.slice(0, lines.indexOf(headline)),
       ...Array.from(node.querySelectorAll('img[alt]')).filter(visible)
         .map(img => clean(img.alt.replace(/\s+logo$/i, ""), 100))
     ].find(text => text.length >= 2 && text.length <= 100 && /\p{L}/u.test(text) &&
-      !reward.test(text) && !ignored.test(text) && !types.test(text) && !text.startsWith("["));
-    if (!name) return;
+      !reward.test(text) && !ignored.test(text) && !types.test(text) && !text.startsWith("[") &&
+      !/^(?:bank of america|bofa rewards|cash back deals|offer (?:details|terms)|deal details|terms and conditions)$/i.test(text));
+    if (!name) return false;
     const badge = lines.find(line => types.test(line)) ??
       Array.from(node.querySelectorAll('[aria-label],[title]')).filter(visible).map(label).find(text => types.test(text));
-    const date = lines.find(line => /^(?:expires?|ends?|redeem by|use by|activate by)\b.*\d/i.test(line)) ?? "";
-    saveOffer(name, headline, badge, date);
+    const dates = readDates(node);
+    if (detail && !dates) return false;
+    saveOffer(name, headline, badge, dates);
+    return true;
+  }
+
+  if (/^\/offers\/\d+\/?$/i.test(entry.pathname)) {
+    const detail = document.querySelector('main,[role="main"]');
+    if (detail && readCard(detail, true)) return { issuer, product: null, offers: Array.from(offers.values()), reachedEnd: true };
+    return { error: "A dated offer wasn’t recognized on this page. Open its terms, or select the merchant, reward and date, then scan the selected text." };
   }
 
   function capture() {

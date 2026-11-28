@@ -11,8 +11,9 @@ export function portalFor(url) {
   return null;
 }
 
-export async function scanOffers(issuer, expectedOrigin) {
+export async function scanOffers(issuer, expectedOrigin, deadlinePattern) {
   const entry = new URL(location.href);
+  const deadlineLabel = new RegExp(deadlinePattern, "gi");
   const amex = issuer === "amex";
   const bank = amex ? "Amex" : "Bank of America";
   const instructions = amex ? "Open Amex Offers → View All, then run the scan." :
@@ -160,9 +161,9 @@ export async function scanOffers(issuer, expectedOrigin) {
         !offerControl.test(text) && !/^(?:new|featured|limited time|online|in store)$/i.test(text) &&
         !/^[\d$%., -]+$/.test(text) && text.length > 1) || photoTitle;
     if (!title) return null;
-    const expires = lines.find(line => /^(?:expires?|ends?|valid (?:thru|through|until)|redeem by|use by|activate by)\b.*\d/i.test(line)
-      && !/^(?:ends?|expires?)\s+in\b/i.test(line));
-    return { merchant: title, terms, expires: expires || "", activated };
+    const expires = [...new Set(Array.from(lines.join(" ").matchAll(deadlineLabel),
+      match => match[1] + " " + match[2]))].slice(0, 4).join("\n");
+    return { merchant: title, terms, expires, activated };
   }
 
   const addedPanelActive = () =>
@@ -207,7 +208,9 @@ export async function scanOffers(issuer, expectedOrigin) {
       const key = [offer.merchant, offer.terms].map(value => value.toLowerCase()).join("|");
       const previous = fragments.get(key);
       if (fragments.size >= 500 && !previous) continue;
-      fragments.set(key, { ...offer, expires: offer.expires || previous?.expires || "",
+      const expires = [...new Set([offer.expires, previous?.expires].filter(Boolean).join("\n").split("\n"))]
+        .slice(0, 4).join("\n");
+      fragments.set(key, { ...offer, expires,
         activated: offer.activated || Boolean(previous?.activated) });
     }
     more = controls().find(button => {

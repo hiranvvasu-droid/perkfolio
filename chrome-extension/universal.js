@@ -15,7 +15,7 @@ export function issuerFor(host) {
   return Object.entries(issuers).find(([domain]) => host === domain || host.endsWith("." + domain))?.[1] ?? "other";
 }
 
-export async function scanUniversal(expectedOrigin, selectionOnly) {
+export async function scanUniversal(expectedOrigin, selectionOnly, deadlinePattern) {
   const entry = new URL(location.href);
   const sensitivePath = /(?:^|\/)(?:log-?in|sign-?in|sign-?on|authentication|passcode|password|verify-identity|security-check)(?:[/.]|$)/i;
   if (entry.protocol !== "https:" || entry.origin !== expectedOrigin ||
@@ -37,7 +37,10 @@ export async function scanUniversal(expectedOrigin, selectionOnly) {
   const reward = new RegExp(
     String.raw`(?:\b(?:earn|get|receive|save|spend)\b.{0,135}?(?:[\$£€]\s*\d|\d\s*%|\d[\d,.]*\s*(?:[x×]|\b${points}\b))|(?:[\$£€]\s*\d[\d,.]*|\d+(?:[.,]\d+)?\s*%)\s*(?:cash\s*back|back|off|statement credit|reward)\b|\b\d[\d,.]*\s*(?:[x×]\s*(?:bonus\s+)?${points}|bonus\s+${points})\b)`, "i"
   );
-  const dated = /^(?:(?:offer )?expires?|ends?|valid (?:through|thru|until)|redeem by|use by|activate by)\b.*\d/i;
+  const dated = new RegExp(deadlinePattern, "i");
+  const dateLabels = new RegExp(deadlinePattern, "gi");
+  const dates = lines => [...new Set(Array.from(lines.join(" ").matchAll(dateLabels),
+    match => match[1] + " " + match[2]))].slice(0, 4).join("\n");
   const excluded = /\b(?:balance|available credit|payment due|transaction history|statement balance|account number|card number|routing number|security code)\b/i;
   const chromeText = /^(?:all|new|available|activated|added|saved|featured|exclusive|personalized|see all|see more|show more|learn more|view(?: offer| deal)? details|details|shop now|add(?: to card)?|activate(?: deal)?|activated|terms(?: and conditions)?|conditions|online|in store|offers?|deals?|cash back|cashback|rewards?)$/i;
   const headings = 'h1,h2,h3,h4,h5,h6,[role="heading"]';
@@ -68,7 +71,13 @@ export async function scanUniversal(expectedOrigin, selectionOnly) {
     const lines = selected.split(/\r?\n/).map(line => clean(line, 280)).filter(Boolean);
     for (const [index, line] of lines.entries()) {
       if (!reward.test(line)) continue;
-      const expires = dated.test(lines[index + 1] ?? "") ? lines[index + 1] : "";
+      let end = index + 1;
+      while (end < lines.length && end < index + 5) {
+        const withNext = [lines[end], lines[end + 1]].join(" ").match(dated);
+        if (!withNext || withNext.index >= lines[end].length || reward.test(lines[end])) break;
+        end += dated.test(lines[end]) ? 1 : 2;
+      }
+      const expires = dates(lines.slice(index, end));
       const inline = line.match(/^(.{2,100}?)(?:\s+[–—·-]\s+|:\s+)(.+)$/u);
       if (inline && reward.test(inline[2])) {
         remember(inline[1], inline[2], expires);
@@ -115,7 +124,7 @@ export async function scanUniversal(expectedOrigin, selectionOnly) {
       ...Array.from(node.querySelectorAll('img[alt]')).filter(visible)
         .map(image => clean(image.alt.replace(/\s+logo$/i, ""), 100))];
     const merchant = names.find(isTitle);
-    if (merchant) remember(merchant, terms, lines.find(line => dated.test(line)));
+    if (merchant) remember(merchant, terms, dates(lines));
   }
 
   let selectedRoots = roots();

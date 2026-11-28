@@ -1,13 +1,13 @@
 import SwiftUI
 
 enum OfferFilter: String, CaseIterable, Identifiable {
-    case all, available, activated, endingSoon, redeemed, expired
+    case current, available, activated, endingSoon, redeemed, expired
     var id: Self { self }
     var title: String { self == .endingSoon ? "Ending soon" : rawValue.capitalized }
 
     func includes(_ offer: SavedOffer) -> Bool {
         switch self {
-        case .all: true
+        case .current: offer.isCurrent
         case .available: offer.status == .available && !offer.isExpired()
         case .activated: offer.status == .activated && !offer.isExpired()
         case .endingSoon: offer.expiresWithin(14)
@@ -33,6 +33,10 @@ struct OffersView: View {
     @State private var query = ""
 
     var body: some View {
+        TimelineView(.everyMinute) { _ in offerList }
+    }
+
+    private var offerList: some View {
         List {
             Section {
                 importPanel
@@ -57,6 +61,10 @@ struct OffersView: View {
                     if groups.isEmpty {
                         Text(query.isEmpty ? "No \(filter.title.lowercased()) offers." : "No offers match your search.")
                             .foregroundStyle(.secondary)
+                    }
+                } footer: {
+                    if filter == .current {
+                        Text("Past deadlines move offers to Expired.")
                     }
                 }
                 ForEach(groups) { group in
@@ -136,8 +144,8 @@ struct OfferRow: View {
                 .font(.subheadline).foregroundStyle(.secondary)
             if let savings = offer.actualSavings, offer.status == .redeemed {
                 Text("\(money(savings)) credited").font(.caption).foregroundStyle(.green)
-            } else if let expires = offer.expiresOn {
-                Text("Ends \(expires.formatted(date: .abbreviated, time: .omitted))")
+            } else if let deadline = offer.deadline {
+                Text("\(deadline.label) \(deadline.date.formatted(date: .abbreviated, time: .omitted))")
                     .font(.caption).foregroundStyle(.secondary)
             }
         }
@@ -212,12 +220,23 @@ struct OfferEditor: View {
                     amountField("Credit limit ($), optional", text: $maximum)
                 }
                 TextField("Purchase restrictions or notes", text: $offer.details, axis: .vertical)
-                Toggle("Has an expiration date", isOn: Binding(
+                Toggle("Has a use-by date", isOn: Binding(
                     get: { offer.expiresOn != nil },
                     set: { offer.expiresOn = $0 ? (offer.expiresOn ?? Date.now) : nil }))
                 if offer.expiresOn != nil {
-                    DatePicker("Ends", selection: Binding(get: { offer.expiresOn ?? .now },
+                    DatePicker("Use by", selection: Binding(get: { offer.expiresOn ?? .now },
                                                           set: { offer.expiresOn = $0 }), displayedComponents: .date)
+                }
+                if offer.status == .available {
+                    Toggle("Has an activation deadline", isOn: Binding(
+                        get: { offer.activateBy != nil },
+                        set: { offer.activateBy = $0 ? (offer.activateBy ?? .now) : nil }))
+                    if offer.activateBy != nil {
+                        DatePicker("Activate by", selection: Binding(get: { offer.activateBy ?? .now },
+                                                                    set: { offer.activateBy = $0 }), displayedComponents: .date)
+                    }
+                }
+                if offer.deadline != nil && offer.status != .redeemed && !offer.isExpired() {
                     Toggle("Remind me the day before", isOn: $offer.remindBeforeExpiry)
                 }
             }
@@ -266,7 +285,7 @@ struct OfferEditor: View {
         update.actualSavings = update.status == .redeemed ? decimalInput(savings) : nil
         update.redeemedOn = update.status == .redeemed ? (update.redeemedOn ?? .now) : nil
         let reminderID = "offer-\(update.id)"
-        guard update.remindBeforeExpiry, update.status != .redeemed, let date = update.expiresOn else {
+        guard update.remindBeforeExpiry, update.isCurrent, let deadline = update.deadline else {
             update.remindBeforeExpiry = false
             PerkNotifications.cancel(reminderID)
             save(update)
@@ -277,8 +296,8 @@ struct OfferEditor: View {
         Task {
             defer { saving = false }
             do {
-                try await PerkNotifications.deadline(date, daysBefore: 1, id: reminderID,
-                                                     title: "\(update.title) ends tomorrow", body: update.termsSummary)
+                try await PerkNotifications.deadline(deadline.date, daysBefore: 1, id: reminderID,
+                                                     title: "\(deadline.label) tomorrow · \(update.title)", body: update.termsSummary)
                 save(update)
                 dismiss()
             } catch {

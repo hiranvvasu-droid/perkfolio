@@ -72,7 +72,7 @@ struct WalletSearch: View {
     }
 
     private var savedOffers: [SavedOffer] {
-        offers.filter { SearchText.containsTerms(term, in: "\($0.title) \($0.merchant) \($0.termsSummary)") }
+        offers.filter { $0.isCurrent && SearchText.containsTerms(term, in: "\($0.title) \($0.merchant) \($0.termsSummary)") }
     }
 
     private var categories: [SpendCategory] {

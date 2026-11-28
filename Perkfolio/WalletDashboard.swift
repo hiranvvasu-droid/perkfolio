@@ -17,7 +17,7 @@ struct WalletDashboard: View {
 
     private var owned: [CardProduct] { catalog.cards.filter { wallet.cardIDs.contains($0.id) } }
     private var soon: [SavedOffer] {
-        tools.offers.filter { $0.expiresWithin(14) }.sorted { ($0.expiresOn ?? .distantFuture) < ($1.expiresOn ?? .distantFuture) }
+        tools.offers.filter { $0.expiresWithin(14) }.sortedForDisplay()
     }
     private var renewals: [(card: CardProduct, date: Date)] {
         owned.compactMap { card in tools.plans[card.id]?.renewal.map { (card, $0) } }

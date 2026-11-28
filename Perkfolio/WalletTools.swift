@@ -79,6 +79,7 @@ struct SavedOffer: Codable, Identifiable, Equatable {
     var maxCredit: Double?
     var category: SpendCategory?
     var expiresOn: Date?
+    var activateBy: Date?
     var savedAt = Date()
     var redeemedOn: Date?
     var actualSavings: Double?
@@ -86,14 +87,23 @@ struct SavedOffer: Codable, Identifiable, Equatable {
     var remindBeforeExpiry = false
     var browserImportID: String?
 
+    var deadline: (date: Date, label: String)? {
+        if status == .available, let activateBy, expiresOn.map({ activateBy <= $0 }) ?? true {
+            return (activateBy, "Activate by")
+        }
+        return expiresOn.map { ($0, "Use by") }
+    }
+
+    var isCurrent: Bool { status != .redeemed && !isExpired() }
+
     func isExpired(on now: Date = .now, calendar: Calendar = .current) -> Bool {
-        expiresOn.map { calendar.startOfDay(for: $0) < calendar.startOfDay(for: now) } ?? false
+        deadline.map { calendar.startOfDay(for: $0.date) < calendar.startOfDay(for: now) } ?? false
     }
 
     func expiresWithin(_ days: Int, on now: Date = .now, calendar: Calendar = .current) -> Bool {
-        guard status != .redeemed, let expiresOn,
+        guard status != .redeemed, let deadline,
               let remaining = calendar.dateComponents([.day], from: calendar.startOfDay(for: now),
-                                                        to: calendar.startOfDay(for: expiresOn)).day else { return false }
+                                                        to: calendar.startOfDay(for: deadline.date)).day else { return false }
         return (0...days).contains(remaining)
     }
 
@@ -244,8 +254,8 @@ struct BankOfferGroup: Identifiable {
 extension Array where Element == SavedOffer {
     func sortedForDisplay() -> Self {
         sorted { left, right in
-            (left.expiresOn ?? .distantFuture, left.title, left.id.uuidString)
-                < (right.expiresOn ?? .distantFuture, right.title, right.id.uuidString)
+            (left.deadline?.date ?? .distantFuture, left.title, left.id.uuidString)
+                < (right.deadline?.date ?? .distantFuture, right.title, right.id.uuidString)
         }
     }
 }
@@ -294,8 +304,8 @@ struct NearbyOfferRecommendation {
                 let leftScore = baseScores[left.cardID, default: 0]
                 let rightScore = baseScores[right.cardID, default: 0]
                 if leftScore != rightScore { return leftScore > rightScore }
-                return (left.expiresOn ?? .distantFuture, left.title, left.id.uuidString)
-                    < (right.expiresOn ?? .distantFuture, right.title, right.id.uuidString)
+                return (left.deadline?.date ?? .distantFuture, left.title, left.id.uuidString)
+                    < (right.deadline?.date ?? .distantFuture, right.title, right.id.uuidString)
             }.first
             if let picked, let card = cards[picked.cardID] {
                 return Self(card: card, offer: picked, venue: venue)
