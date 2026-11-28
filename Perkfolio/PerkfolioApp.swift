@@ -217,8 +217,10 @@ struct WalletTabs: View {
         .onChange(of: shouldLocate, initial: true) { _, enabled in
             if enabled { nearby.start() } else { nearby.stop() }
         }
-        .onChange(of: scenePhase) { _, phase in
-            if phase == .active && chromeSession == nil { chromeSession = BrowserOfferSync.savedSession() }
+        .onChange(of: scenePhase, initial: true) { _, phase in
+            guard phase == .active else { return }
+            nearby.requestLocationPermission()
+            if chromeSession == nil { chromeSession = BrowserOfferSync.savedSession() }
         }
         .onChange(of: chromeSession?.id) { _, _ in
             chromeInbox = []
@@ -264,7 +266,7 @@ struct WalletTabs: View {
 
     private func enableOfferLocation() {
         if nearby.authorizationStatus == .notDetermined {
-            nearby.requestOfferLocationPermission()
+            nearby.requestLocationPermission()
         } else {
             #if os(iOS)
             if let settings = URL(string: UIApplication.openSettingsURLString) { openURL(settings) }

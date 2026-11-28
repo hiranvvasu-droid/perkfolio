@@ -81,8 +81,8 @@ final class NearbyPlaces: NSObject, ObservableObject, @preconcurrency CLLocation
         }
     }
 
-    func requestOfferLocationPermission() {
-        if authorizationStatus == .notDetermined { manager.requestWhenInUseAuthorization() }
+    func requestLocationPermission() {
+        if manager.authorizationStatus == .notDetermined { manager.requestWhenInUseAuthorization() }
     }
 
     func start() {
@@ -146,7 +146,7 @@ final class NearbyPlaces: NSObject, ObservableObject, @preconcurrency CLLocation
         switch manager.authorizationStatus {
         case .notDetermined:
             isSearching = true
-            manager.requestWhenInUseAuthorization()
+            requestLocationPermission()
         case .authorizedWhenInUse, .authorizedAlways:
             message = nil
             isSearching = places.isEmpty
